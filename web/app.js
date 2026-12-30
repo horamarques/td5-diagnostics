@@ -711,6 +711,7 @@ function render(state) {
   el("boost-rpm").nextElementSibling.firstElementChild.textContent = `${currentPrefs.pressure ?? "bar"} ↑`;
   scatter(el("boost-rpm"), currentTrends.rpm ?? [],
           (currentTrends.boost ?? []).map(value => displayedValue("boost", value)));
+  document.dispatchEvent(new CustomEvent("td5-state", {detail: state}));
 }
 
 function updateTrend() {

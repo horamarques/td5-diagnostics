@@ -19,6 +19,7 @@ import td5_slabs
 from td5 import decode_coolant
 from td5_ecu_config import MODULES, validate_draft
 from td5_sls import sensor_supply_status
+from td5_trips import TripStore
 from td5_usb import (
     engine_readings, read_engine_fault_snapshot,
     read_engine_identity, read_temperature_frame, run_usb_operation, run_usb_probe,
@@ -63,6 +64,7 @@ DEFAULT_PREFS = {
     # unplugged, so that a new fault stands out in the list.
     "expected_faults": "", "auto_record": "yes",
 }
+TRIP_POINTS = re.compile(r"/api/trips/(\d{1,9})")
 FAULT_CODE = re.compile(r"\d{2}-[1-8]")
 ALERT_RULES = (
     ("coolant_max", "coolant", "Temperatura do líquido acima do limite", 1),
@@ -79,6 +81,7 @@ RECONNECT_DELAYS = (2, 5, 10, 15)
 PID_PROBLEM = re.compile(r"PID ([0-9A-F]{2}): (.*)")
 ASSETS = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
           "/app.js": ("app.js", "text/javascript"),
+          "/trips.js": ("trips.js", "text/javascript"),
           "/maps.mjs": ("maps.mjs", "text/javascript")}
 
 
@@ -91,6 +94,8 @@ class Dashboard:
         self.alert_since = {}
         self.app_alerts = []
         self.trip_active = False
+        # Trips made with the car. The demonstration only uses the counters below.
+        self.trips = TripStore(log.with_suffix(".viagens.db"))
         self.ecu_drafts = {}
         if self.config.is_file():
             data = json.loads(self.config.read_text(encoding="utf-8"))
@@ -229,13 +234,12 @@ class Dashboard:
     def monitor(self, url, stop):
         last_sample_tick = -1
         last_sample_time = None
-        trip_fuel = 0.0
         window = deque()
         window_distance = window_fuel = 0.0
         failures = 0
 
         def publish(values):
-            nonlocal last_sample_tick, last_sample_time, trip_fuel, window_distance, window_fuel, failures
+            nonlocal last_sample_tick, last_sample_time, window_distance, window_fuel, failures
             failures = 0
             if "injection" in values and "rpm" in values:
                 fuel_lph = values["injection"] * values["rpm"] * 5 * 60 / (2 * 1e6 * DIESEL_KG_PER_L)
@@ -248,7 +252,6 @@ class Dashboard:
             if "fuel_lph" in values:
                 if 0 < elapsed <= 5:
                     liters = fuel_lph * elapsed / 3600
-                    trip_fuel += liters
                     distance = values.get("speed", 0) * elapsed / 3600
                     if distance > 0:
                         window.append((distance, liters))
@@ -264,10 +267,11 @@ class Dashboard:
                             excess -= cut
                             if cut < km:
                                 window.appendleft((km - cut, fuel - removed))
-                values["trip_liters"] = round(trip_fuel, 4)
                 if window_distance > 0:
                     values["rolling_l100"] = round(100 * window_fuel / window_distance, 2)
             with self.lock:
+                self.trips.sample(values, time.time())
+                values.update(self.trips.summary())
                 self.live_sample = {"source": "usb", **values,
                                     "time": datetime.now(timezone.utc).isoformat(timespec="seconds")}
                 self.live_history.append(values)
@@ -288,7 +292,13 @@ class Dashboard:
 
         while not stop.is_set():
             try:
-                run_usb_operation(url, partial(engine_readings, stop=stop, publish=publish), report=self.trace)
+                try:
+                    run_usb_operation(url, partial(engine_readings, stop=stop, publish=publish), report=self.trace)
+                finally:
+                    # The trip stays open, so that a short stop or a lost connection does not split it.
+                    with self.lock:
+                        self.trips.flush()
+                        self.trips.revision += 1
                 break
             except ImportError:
                 self.finish_probe("Instala requirements-usb.txt e libusb")
@@ -444,8 +454,13 @@ class Dashboard:
                     raise ValueError("Inicia a monitorização USB ou a demonstração antes de gravar.")
                 self.recording = data["enabled"]
             elif name == "trip":
-                if self.mode != "demo" or type(data.get("enabled")) is not bool:
-                    raise ValueError("A viagem de demonstração requer o modo de demonstração.")
+                if type(data.get("enabled")) is not bool:
+                    raise ValueError("Estado da viagem inválido.")
+                if self.mode != "demo":
+                    if self.trips.current is None:
+                        raise ValueError("Não há uma viagem em curso.")
+                    self.trips.close()
+                    return
                 self.trip_active = data["enabled"]
                 self.last_tick = int(time.monotonic())
                 if self.trip_active:
@@ -453,6 +468,10 @@ class Dashboard:
                     self.trip_seconds = self.idle_seconds = 0
                 if self.history:
                     self.update_trip(self.history[-1])
+            elif name == "odometer":
+                self.trips.set_odometer(data.get("km"), time.time())
+            elif name == "delete_trip":
+                self.trips.delete(data.get("id"))
             elif name == "save_usb_sample":
                 if not self.live_sample:
                     raise ValueError("Ainda não há uma leitura USB para guardar.")
@@ -625,6 +644,11 @@ class Dashboard:
                     "slabs": self.slabs,
                     "engine_fault_history": self.engine_fault_history[:],
                     "preferences": self.preferences.copy(), "trip_active": self.trip_active,
+                    "trip_open": self.trips.current is not None,
+                    "trip_id": self.trips.current["id"] if self.trips.current else None,
+                    "trip_last_at": self.trips.current["last_at"] if self.trips.current else None,
+                    "trip_revision": self.trips.revision, "trip_error": self.trips.error,
+                    "odometer": self.trips.odometer(),
                     "log_fields": LOG_FIELDS,
                     "recording": self.recording, "detail": self.detail[:], "row": row,
                     "live_sample": self.live_sample.copy(),
@@ -656,6 +680,18 @@ class Dashboard:
         buffer = io.StringIO()
         csv.DictWriter(buffer, fieldnames=FIELDS).writeheader()
         return buffer.getvalue().encode()
+
+    def trip_history(self):
+        with self.lock:
+            return self.trips.trips()
+
+    def trip_points(self, trip_id):
+        with self.lock:
+            return self.trips.points(trip_id)
+
+    def export_trips(self):
+        with self.lock:
+            return self.trips.export()
 
 
 def validated_preferences(values):
@@ -715,13 +751,13 @@ def sls_alarms(row):
 
 def handler_for(dashboard):
     class Handler(BaseHTTPRequestHandler):
-        def send_data(self, status, content, data, *, attachment=False):
+        def send_data(self, status, content, data, *, attachment=None):
             self.send_response(status)
             self.send_header("Content-Type", f"{content}; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
             if attachment:
-                self.send_header("Content-Disposition", 'attachment; filename="td5-registos.csv"')
+                self.send_header("Content-Disposition", f'attachment; filename="{attachment}"')
             self.end_headers()
             self.wfile.write(data)
 
@@ -743,12 +779,26 @@ def handler_for(dashboard):
             elif self.path == "/api/ecu-config":
                 self.json_response(200, dashboard.ecu_configuration())
             elif self.path == "/api/log.csv":
-                self.send_data(200, "text/csv", dashboard.export(), attachment=True)
+                self.send_data(200, "text/csv", dashboard.export(), attachment="td5-registos.csv")
+            elif self.path == "/api/trips" or self.path == "/api/trips.csv" or TRIP_POINTS.fullmatch(self.path):
+                self.send_trips()
             elif self.path in ASSETS:
                 name, content = ASSETS[self.path]
                 self.send_data(200, content, (WEB / name).read_bytes())
             else:
                 self.send_error(404)
+
+        def send_trips(self):
+            try:
+                if self.path == "/api/trips.csv":
+                    self.send_data(200, "text/csv", dashboard.export_trips(), attachment="td5-viagens.csv")
+                elif self.path == "/api/trips":
+                    self.json_response(200, {"trips": dashboard.trip_history()})
+                else:
+                    trip_id = int(TRIP_POINTS.fullmatch(self.path)[1])
+                    self.json_response(200, {"points": dashboard.trip_points(trip_id)})
+            except OSError as error:
+                self.json_response(500, {"error": str(error)})
 
         def do_POST(self):
             if not self.valid_host():

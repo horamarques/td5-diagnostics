@@ -100,3 +100,12 @@ textarea{font:inherit;resize:vertical;width:min(65vw,550px);padding:7px;border:1
 .map-table th,.map-table td{padding:6px 8px;border-bottom:1px solid var(--line);font-size:13px}
 #alert-banner{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 calc(-1 * clamp(14px,4vw,52px)) 12px;padding:14px clamp(14px,4vw,52px);background:#b3261e;color:#fff;font-size:clamp(18px,2.6vw,28px);font-weight:bold;position:sticky;top:0;z-index:2}
 #alert-banner button{color:#fff;border-color:#fff;flex-shrink:0}
+
+#journey figure{margin:14px 0 0}
+#journey figcaption{color:var(--muted);font-size:13px}
+#journey figcaption span{color:var(--text);font-variant-numeric:tabular-nums}
+#journey figure canvas{height:150px;touch-action:pan-y}
+#trip-detail{margin-top:18px}
+#trip-table td{font-variant-numeric:tabular-nums;white-space:nowrap}
+#trip-table td button{padding:4px 9px;margin-right:6px}
+.trip-export{margin-top:16px}
