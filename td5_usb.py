@@ -301,7 +301,7 @@ ENGINE_PIDS = (
     (0x09, "rpm", 2, 1),
     (0x10, "battery", 4, 1000),
     (0x23, "ambient_pressure", 4, 10000),
-    (0x1B, "pedal", 10, 1000),
+    (0x1B, "pedal", (8, 10), 1000),
     (0x01, "fuelling", 44, 1),
     (0x1E, "switches", 2, 1),
     (0x37, "egr_command", 2, 100),
@@ -325,8 +325,13 @@ def decode_engine_pid(reply, pid, name, size, scale):
         return int.from_bytes(reply[offset:offset + 2], "big")
 
     if name == "pedal":
-        # In the published evidence the word at offset 6 of this 10-byte reply is the pedal
-        # position in 0.01 %. pedal_4 still reads it as volts until that is checked on the car.
+        # Two layouts are published. The short one (8 bytes) has no track 3: track 1, track 2,
+        # position, supply. Neither is checked on this car yet.
+        if len(reply) - 4 == 8:
+            return {"pedal_1": word(0) / 1000, "pedal_2": word(1) / 1000,
+                    "throttle": word(2) / 100, "pedal_supply": word(3) / 1000}
+        # In the long one the word at offset 6 is the pedal position in 0.01 %. pedal_4 still
+        # reads it as volts until that is checked on the car.
         return {**{f"pedal_{label}": word(index) / 1000
                    for index, label in enumerate(("1", "2", "3", "4", "supply"))},
                 "throttle": word(3) / 100}
@@ -354,12 +359,14 @@ def decode_engine_pid(reply, pid, name, size, scale):
                 for i in range(5)}
     if name == "switches":
         first, second = reply[3:5]
+        # The brake and cruise bits follow openostler/ostler-pack-lr-d2, which checked them on
+        # another Discovery 2 on 2026-10-03 and 2026-10-04. The rest is unconfirmed.
         return {
-            "brake_secondary": not bool(first & 1),
+            "brake_secondary": bool(first & 1),
             "clutch": not bool(first & 2),
-            "cruise_main": not bool(first & 4),
-            "cruise_set": not bool(first & 8),
-            "cruise_resume": not bool(first & 16),
+            "cruise_main": bool(first & 4),
+            "cruise_set": bool(first & 8),
+            "cruise_resume": bool(first & 16),
             "ac_fan_request": not bool(second & 4),
             "ac_clutch_request": not bool(second & 8),
             "transfer_low": bool(second & 64),
@@ -376,20 +383,52 @@ def decode_engine_pid(reply, pid, name, size, scale):
     return {name: raw if scale == 1 else raw / scale}
 
 
-def engine_readings(port, bitbang, uart, report, *, stop, publish):
+def read_temperatures(port, report, stop):
+    """Read the temperature block, asking once more if the reply is lost or damaged.
+
+    A second failure is raised: the ECU ends the session after about 5 s of silence, so the
+    caller has to open a new one. Returns None if a stop was requested.
+    """
     from td5 import decode_coolant
 
+    for last_attempt in (False, True):
+        try:
+            frame = request_temperature(port, report)
+            sample = {"coolant": decode_coolant(frame)}
+            break
+        except (TimeoutError, ValueError) as error:
+            if last_attempt:
+                raise
+            report(f"Temperatura: {error} · a repetir o pedido")
+            port.purge_buffers()
+            if stop.wait(0.055):
+                return None
+    for name, offset in (("inlet_temp", 7), ("fuel_temp", 15)):
+        sample[name] = (int.from_bytes(frame[offset:offset + 2], "big") - 2732) / 10
+    return sample
+
+
+def request_engine_pid(port, pid, report):
+    """Ask for one block. A damaged reply, or a late one to another request, raises ValueError."""
+    reply = exchange(port, bytes((2, 0x21, pid, (0x23 + pid) & 0xFF)), report)
+    refused = reply[1:3] == b"\x7f\x21"
+    if (sum(reply[:-1]) & 0xFF) != reply[-1] or not (refused or reply[1:3] == bytes((0x61, pid))):
+        raise ValueError(f"resposta danificada · {reply.hex(' ').upper()}")
+    return reply
+
+
+def engine_readings(port, bitbang, uart, report, *, stop, publish):
     optional = {}
     next_attempt = {}
+    misses = {}
     cycle = 0
     with usb_session(port, bitbang, uart, report, diagnostic=True):
         if stop.is_set():
             return
         while not stop.wait(0.055):
-            frame = request_temperature(port, report)
-            sample = {"coolant": decode_coolant(frame)}
-            for name, offset in (("inlet_temp", 7), ("fuel_temp", 15)):
-                sample[name] = (int.from_bytes(frame[offset:offset + 2], "big") - 2732) / 10
+            sample = read_temperatures(port, report, stop)
+            if sample is None:
+                return
             primary = ENGINE_PIDS[:4]
             secondary = ENGINE_PIDS[4:]
             # Cache the last supported response for the less frequently sampled groups.
@@ -398,22 +437,28 @@ def engine_readings(port, bitbang, uart, report, *, stop, publish):
                     continue
                 if stop.wait(0.055):
                     return
-                request = bytes((2, 0x21, pid, (0x23 + pid) & 0xFF))
                 try:
-                    reply = exchange(port, request, report)
-                except TimeoutError:
-                    report(f"PID {pid:02X}: sem resposta")
-                    next_attempt[pid] = monotonic() + 15
+                    reply = request_engine_pid(port, pid, report)
+                except (TimeoutError, ValueError) as error:
+                    report(f"PID {pid:02X}: " + ("sem resposta" if isinstance(error, TimeoutError) else str(error)))
+                    port.purge_buffers()
                     optional.pop(pid, None)
+                    # One lost reply is asked again in the next cycle. A second one in a row
+                    # pauses this block, because each unanswered request costs 2 s.
+                    misses[pid] = misses.get(pid, 0) + 1
+                    if misses[pid] >= 2:
+                        misses[pid] = 0
+                        next_attempt[pid] = monotonic() + 15
                     # Refresh coolant between optional requests that time out.
                     break
+                misses[pid] = 0
                 decoded = decode_engine_pid(reply, pid, name, payload_size, scale)
                 if decoded:
                     optional[pid] = decoded
                 else:
                     next_attempt[pid] = monotonic() + 15
                     optional.pop(pid, None)
-                    report(f"PID {pid:02X}: resposta não reconhecida")
+                    report(f"PID {pid:02X}: resposta não reconhecida · {reply.hex(' ').upper()}")
             for values in optional.values():
                 sample.update(values)
             if "map" in sample and sample.get("ambient_pressure", 0) > 0:

@@ -8,3 +8,7 @@ td5-registos*
 td5-slabs-*.json
 td5-falhas-*.json
 td5-altura-*.json
+
+# Trips and total kilometres are private driving data
+*.viagens.db*
+td5-viagens*

@@ -156,8 +156,20 @@ da luz. O CSV inclui origem, data/hora UTC e alarmes. «Descarregar CSV» export
 todos os registos. Para guardar noutro ficheiro, usar `--log caminho.csv`.
 
 A app mostra apenas alarmes derivados dos dados disponíveis. As leituras do
-motor apresentadas na demonstração são simuladas. A leitura direta e contínua
-do motor está pendente de validação no carro.
+motor apresentadas na demonstração são simuladas.
+
+Durante a monitorização por USB, um alerta ativo aparece numa faixa vermelha no
+topo da página e toca um som, enquanto a página estiver aberta. Os limites por
+omissão são 105 °C, 12,0 V, 13,0 V com o motor a trabalhar e 1,3 bar de turbo.
+São valores de partida, editáveis em «Configuração». Um campo vazio desativa o
+alerta. Limites vazios guardados numa versão anterior recebem estes valores.
+
+Se uma resposta do motor se perder, o pedido é repetido. Se a ligação cair, a
+app volta a ligar ao fim de 2, 5, 10 e depois 15 segundos, até carregares em
+«Terminar monitorização». A gravação continua no mesmo CSV, com uma falha nas
+horas em que não houve leituras. O comportamento foi testado com respostas
+simuladas e falta confirmá-lo no carro. A última resposta em falta ou não
+reconhecida de cada bloco fica no relatório de «Diagnóstico», em `pid_problems`.
 
 No separador «Alarmes», cada falha do motor aparece com o nome em português e o
 estado, por exemplo «04-1 · Circuito do sensor de temperatura do ar de admissão ·
@@ -206,9 +218,25 @@ hexadecimal de temperatura sem ligar o carro.
 «Configuração» também guarda o perfil do Discovery, cartões, unidades, tema,
 gráfico inicial, campos do CSV e limites dos alertas locais. Os limites são
 introduzidos em °C, V e bar. A exportação conserva as unidades de origem.
-Em «Viagem», é possível iniciar ou terminar a viagem simulada e guardar notas
-de manutenção no CSV. A secção de centralinas em «Diagnóstico» indica as
+Em «Viagem», podes guardar notas de manutenção no CSV e, na demonstração,
+iniciar ou terminar uma viagem simulada. A secção de centralinas em «Diagnóstico» indica as
 funções documentadas cuja comunicação direta ainda não foi validada.
+
+Durante a monitorização USB, a app guarda cada viagem sozinha: distância,
+duração, velocidade média e máxima, gasóleo estimado e tempo ao ralenti. A
+viagem começa com o motor a trabalhar e continua se a ligação voltar em menos
+de 10 minutos. Falhas de leitura até 60 segundos são preenchidas com a média
+das velocidades antes e depois. Nas mais longas, a distância não é contada e a
+viagem indica o tempo sem dados. Viagens com menos de 100 metros não ficam no
+histórico. A distância vem da velocidade em km/h inteiros da centralina e ainda
+não foi comparada com o conta-quilómetros do carro.
+
+O conta-quilómetros não tem leitura pública. Em «Quilómetros totais», introduz
+o valor do quadrante uma vez e a app soma os quilómetros registados. Os que
+fizeres sem a app faltam no total, por isso acerta-o quando for preciso. Apagar
+uma viagem não altera o total. Tudo fica em `td5-registos.viagens.db`, ao lado
+do CSV e fora do git. Para uma cópia de segurança, copia esse ficheiro com o
+dashboard parado.
 
 O separador «Centralinas» permite preparar e exportar rascunhos locais para
 motor, SLABS, BCU, quadrante e SRS. Inclui também o inventário de leitura e
@@ -242,5 +270,7 @@ a precisar de validação separada dos respetivos protocolos.
 
 ## Licences and credits
 
-The Portuguese fault table is CC BY-SA 4.0. See
+The project's own code is under the [MIT licence](LICENSE). Two parts keep their
+own terms: the Portuguese fault table and the SLABS vehicle data (CC BY-SA 4.0),
+and the algorithm for the ECU key (BSD 2-Clause). See
 [third-party material](THIRD_PARTY_LICENSES.md) for credits and licences.

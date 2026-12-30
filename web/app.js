@@ -260,7 +260,7 @@ const fieldNames = {
   idle_minutes: "Tempo ao ralenti", trip_speed: "Velocidade média"
 };
 const configKeys = ["year", "gearbox", "sls", "ace", "theme", "temperature", "pressure", "chart",
-                    "coolant_max", "battery_min", "boost_max", "alert_seconds",
+                    "coolant_max", "battery_min", "charging_min", "boost_max", "alert_seconds", "alert_sound",
                     "expected_faults", "auto_record"];
 
 function fillOptions(container, name, keys, selected) {
@@ -429,10 +429,66 @@ function scatter(canvas, xValues, yValues) {
   });
 }
 
+// The browser only allows sound after a click on the page, so the first click unlocks it.
+let audio = null;
+let mutedAlerts = [];
+let soundedAlerts = [];
+let lastBeep = 0;
+
+function unlockAudio() {
+  audio ??= new AudioContext();
+  return audio.resume();
+}
+document.addEventListener("click", unlockAudio);
+
+function beep() {
+  if (audio?.state !== "running") return false;
+  for (const start of [0, 0.25, 0.5]) {
+    const tone = audio.createOscillator();
+    const volume = audio.createGain();
+    tone.type = "square";
+    tone.frequency.value = 880;
+    volume.gain.value = 0.2;
+    tone.connect(volume).connect(audio.destination);
+    tone.start(audio.currentTime + start);
+    tone.stop(audio.currentTime + start + 0.15);
+  }
+  return true;
+}
+
+function renderAlerts(state) {
+  const alerts = state.app_alerts ?? [];
+  mutedAlerts = mutedAlerts.filter(alert => alerts.includes(alert));
+  soundedAlerts = soundedAlerts.filter(alert => alerts.includes(alert));
+  const audible = alerts.filter(alert => !mutedAlerts.includes(alert));
+  const fresh = audible.some(alert => !soundedAlerts.includes(alert));
+  // Alerts repeat every 5 s. Without a connection they sound once, so a parked car stays quiet.
+  const repeat = audible.length && !state.reconnecting && Date.now() - lastBeep >= 5000;
+  const wanted = state.preferences?.alert_sound !== "no";
+  if (wanted && (fresh || repeat) && beep()) {
+    lastBeep = Date.now();
+    soundedAlerts = alerts;
+  }
+  el("alert-banner").hidden = !alerts.length;
+  const blocked = wanted && audible.length && audio?.state !== "running";
+  const text = alerts.map(alert => alert.replace("Alerta da app · ", "")).join(" · ")
+    + (blocked ? " · Clica na página para ativar o som" : "");
+  // Screen readers announce every change of an alert, so leave an unchanged text alone.
+  if (el("alert-text").textContent !== text) el("alert-text").textContent = text;
+  el("alert-mute").hidden = !wanted || !audible.length;
+  el("alert-mute").onclick = () => {
+    mutedAlerts = alerts;
+    el("alert-mute").hidden = true;
+  };
+}
+
 function render(state) {
   online = true;
+  renderAlerts(state);
   const demo = state.mode === "demo";
-  el("mode").textContent = demo ? "DEMONSTRAÇÃO · DADOS SIMULADOS" : "SEM TELEMETRIA DO CARRO";
+  el("mode").textContent = demo ? "DEMONSTRAÇÃO · DADOS SIMULADOS"
+    : state.reconnecting ? "LIGAÇÃO PERDIDA · A RELIGAR"
+    : state.monitoring && state.live_sample?.time ? "AO VIVO · DADOS DO CARRO" : "SEM TELEMETRIA DO CARRO";
   el("connection").textContent = state.connection;
   el("usb").disabled = state.busy;
   el("engine-fault-read").disabled = state.busy;
@@ -547,7 +603,7 @@ function render(state) {
   el("sls-fault-list").replaceChildren(...faultItems);
   const manual = Boolean(state.manual.time);
   el("engine-source").textContent = demo ? "Simulação · atualização de 1 s"
-    : hasLiveSample ? `${state.monitoring && !state.monitor_stopping ? "USB · última leitura" : "Última leitura USB"} · ${new Date(liveSample.time).toLocaleString("pt-PT")}` : "Telemetria indisponível";
+    : hasLiveSample ? `${state.monitoring && !state.monitor_stopping && !state.reconnecting ? "USB · última leitura" : "Última leitura USB"} · ${new Date(liveSample.time).toLocaleString("pt-PT")}` : "Telemetria indisponível";
   for (const label of document.querySelectorAll('[data-source="motor"]')) {
     label.textContent = el("engine-source").textContent;
   }
@@ -636,7 +692,7 @@ function render(state) {
   el("usb-details").hidden = !state.detail.length;
   el("alarm-source").textContent = demo ? "Simulação" : state.monitoring ? "Monitorização USB e registos manuais" : manual ? "Observação anterior" : "Sem leituras";
   el("alarms").replaceChildren(...(state.alarms.length ? state.alarms :
-    [demo || manual ? "Sem alarmes nas leituras disponíveis." : "Estado do veículo desconhecido."]).map(message => {
+    [demo || manual || state.monitoring ? "Sem alarmes nas leituras disponíveis." : "Estado do veículo desconhecido."]).map(message => {
     const item = document.createElement("li");
     item.textContent = message;
     item.classList.toggle("active", state.alarms.length > 0);
@@ -648,7 +704,7 @@ function render(state) {
   alarmSummary.classList.toggle("active", alarmCount > 0);
   alarmSummary.textContent = alarmCount
     ? `${demo ? "Simulação" : state.monitoring ? "Alertas disponíveis" : "Último registo manual"} · ${state.alarms.join(" · ")}`
-    : demo || manual ? "Sem alarmes nas leituras disponíveis." : "Estado do veículo desconhecido.";
+    : demo || manual || state.monitoring ? "Sem alarmes nas leituras disponíveis." : "Estado do veículo desconhecido.";
   currentTrends = demo ? (state.trends ?? {coolant: state.history}) : (state.live_trends ?? {});
   updateTrend();
   scatter(el("maf-rpm"), currentTrends.rpm ?? [], currentTrends.maf ?? []);
@@ -656,6 +712,7 @@ function render(state) {
   el("boost-rpm").nextElementSibling.firstElementChild.textContent = `${currentPrefs.pressure ?? "bar"} ↑`;
   scatter(el("boost-rpm"), currentTrends.rpm ?? [],
           (currentTrends.boost ?? []).map(value => displayedValue("boost", value)));
+  document.dispatchEvent(new CustomEvent("td5-state", {detail: state}));
 }
 
 function updateTrend() {
@@ -725,6 +782,10 @@ el("diag-probe").onclick = startProbe;
 for (const id of ["usb-monitor", "quick-monitor"]) {
   el(id).onclick = event => run(event.currentTarget.dataset.monitoring === "true" ? "stop_monitor" : "monitor_usb");
 }
+el("alert-test").onclick = async () => {
+  await unlockAudio();
+  beep();
+};
 el("usb-read").onclick = () => {
   el("usb-sample-status").textContent = "";
   return run("read_usb");
@@ -754,7 +815,7 @@ el("config-form").onsubmit = async event => {
   try {
     const form = new FormData(currentConfig);
     const preferences = Object.fromEntries(configKeys.map(key => [key, form.get(key)]));
-    for (const key of ["coolant_max", "battery_min", "boost_max"]) {
+    for (const key of ["coolant_max", "battery_min", "charging_min", "boost_max"]) {
       preferences[key] = preferences[key] === "" ? null : Number(preferences[key]);
     }
     preferences.alert_seconds = Number(preferences.alert_seconds);

@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/style.css">
 <script src="/heights.js" defer></script>
 <script src="/app.js" defer></script>
+<script src="/trips.js" defer></script>
 <script src="/maps.mjs" type="module"></script>
 </head>
 <body>
@@ -20,6 +21,10 @@
   <button id="demo" class="secondary">Iniciar demonstração</button>
   <button id="record" class="secondary" aria-pressed="false">Gravar demonstração</button>
   <a href="/api/log.csv">Descarregar CSV ↓</a>
+</div>
+<div id="alert-banner" hidden>
+  <p id="alert-text" role="alert"></p>
+  <button id="alert-mute" class="secondary">Silenciar</button>
 </div>
 <p id="error" role="alert" hidden></p>
 <nav class="tabs" aria-label="Áreas do painel" role="tablist">
@@ -84,7 +89,7 @@
   <p id="injector-status" role="status"></p>
 </figure></section>
 <section class="diagnostic-group"><h3>Pedal e atuadores</h3><dl><div><dt>Pista 1 (V)</dt><dd><output id="pedal_1">—</output></dd></div><div><dt>Pista 2 (V)</dt><dd><output id="pedal_2">—</output></dd></div><div><dt>Pista 3 (V), se equipada</dt><dd><output id="pedal_3">—</output></dd></div><div><dt>Alimentação do pedal (V)</dt><dd><output id="pedal_supply">—</output></dd></div><div><dt>Comando da EGR (%)</dt><dd><output data-engine-field="egr_command">—</output></dd></div><div><dt>Comando da borboleta da EGR (%), se equipada</dt><dd><output data-engine-field="egr_inlet">—</output></dd></div><div><dt>Comando da wastegate (%)</dt><dd><output data-engine-field="wastegate_command">—</output></dd></div></dl></section>
-<section class="diagnostic-group"><h3>Interruptores e pedidos</h3><dl><div><dt>Travão 1</dt><dd><output data-engine-field="brake_primary">—</output></dd></div><div><dt>Travão 2, se equipado</dt><dd><output data-engine-field="brake_secondary">—</output></dd></div><div><dt>Embraiagem</dt><dd><output data-engine-field="clutch">—</output></dd></div><div><dt>Gama alta/baixa</dt><dd><output data-engine-field="transfer_low">—</output></dd></div><div><dt>Posição P/N ou condução, caixa automática</dt><dd>—</dd></div><div><dt>Interruptor principal do cruise control</dt><dd><output data-engine-field="cruise_main">—</output></dd></div><div><dt>Retomar/desligar cruise control</dt><dd><output data-engine-field="cruise_resume">—</output></dd></div><div><dt>Definir/acelerar cruise control</dt><dd><output data-engine-field="cruise_set">—</output></dd></div><div><dt>Pedido da embraiagem do A/C</dt><dd><output data-engine-field="ac_clutch_request">—</output></dd></div><div><dt>Comando da embraiagem do A/C</dt><dd><output data-engine-field="ac_clutch_drive">—</output></dd></div><div><dt>Pedido da ventoinha do condensador</dt><dd><output data-engine-field="ac_fan_request">—</output></dd></div><div><dt>Comando da ventoinha do condensador</dt><dd><output data-engine-field="ac_fan_drive">—</output></dd></div></dl></section>
+<section class="diagnostic-group"><h3>Interruptores e pedidos</h3><dl><div><dt>Travão 1</dt><dd><output data-engine-field="brake_primary">—</output></dd></div><div><dt>Travão 2, se equipado</dt><dd><output data-engine-field="brake_secondary">—</output></dd></div><div><dt>Embraiagem</dt><dd><output data-engine-field="clutch">—</output></dd></div><div><dt>Gama alta/baixa · por confirmar</dt><dd><output data-engine-field="transfer_low">—</output></dd></div><div><dt>Posição P/N ou condução, caixa automática</dt><dd>—</dd></div><div><dt>Interruptor principal do cruise control</dt><dd><output data-engine-field="cruise_main">—</output></dd></div><div><dt>Retomar/desligar cruise control</dt><dd><output data-engine-field="cruise_resume">—</output></dd></div><div><dt>Definir/acelerar cruise control</dt><dd><output data-engine-field="cruise_set">—</output></dd></div><div><dt>Pedido da embraiagem do A/C · por confirmar</dt><dd><output data-engine-field="ac_clutch_request">—</output></dd></div><div><dt>Comando da embraiagem do A/C</dt><dd><output data-engine-field="ac_clutch_drive">—</output></dd></div><div><dt>Pedido da ventoinha do condensador · por confirmar</dt><dd><output data-engine-field="ac_fan_request">—</output></dd></div><div><dt>Comando da ventoinha do condensador</dt><dd><output data-engine-field="ac_fan_drive">—</output></dd></div></dl></section>
 <section class="diagnostic-group"><h3>Saídas e sensores</h3><dl><div><dt>Relé principal</dt><dd><output data-engine-field="main_relay">—</output></dd></div><div><dt>Relé da bomba de gasóleo</dt><dd><output data-engine-field="fuel_pump_relay">—</output></dd></div><div><dt>Relé das velas de incandescência</dt><dd><output data-engine-field="glow_relay">—</output></dd></div><div><dt>Luz das velas</dt><dd><output data-engine-field="glow_lamp">—</output></dd></div><div><dt>Luz de avaria do motor (MIL)</dt><dd><output data-engine-field="mil_on">—</output></dd></div><div><dt>Tensão direta da bateria (V)</dt><dd><output data-engine-field="battery_direct">—</output></dd></div><div><dt>Tensão do sensor MAF (V)</dt><dd><output data-engine-field="maf_sensor_v">—</output></dd></div><div><dt>MAP direto (bar)</dt><dd><output data-engine-field="map_direct">—</output></dd></div><div><dt>Pressão atmosférica direta (bar)</dt><dd><output data-engine-field="ambient_direct">—</output></dd></div></dl></section>
 </div>
 <div id="air" role="tabpanel" aria-labelledby="tab-air" tabindex="0" hidden>
@@ -209,6 +214,30 @@
 <article><h3>Velocidade média</h3><div class="reading"><output id="trip_speed">—</output> <span>km/h</span></div></article>
 <article><h3>Consumo médio estimado</h3><div class="reading"><output data-reading="trip_l100">—</output> <span>L/100 km</span></div></article>
 </div>
+<p id="trip-error" class="fault-status" role="alert" hidden></p>
+<section class="diagnostic-group">
+<h3>Quilómetros totais</h3>
+<div class="reading"><output id="odometer">—</output> <span>km</span></div>
+<p id="odometer-status" class="fault-status"></p>
+<form id="odometer-form"><label>Quilómetros no quadrante <input name="km" type="number" min="0" max="999999" step="any" required></label>
+<button>Acertar total</button></form>
+<p id="odometer-result" role="status"></p>
+</section>
+<section class="diagnostic-group">
+<h3>Viagens guardadas</h3>
+<p class="fault-status">Distância e consumo são calculados a partir da velocidade e da injeção lidas na centralina. O consumo ainda não foi comparado com um abastecimento real.</p>
+<p id="trip-empty" class="fault-status">Ainda não há viagens guardadas. A app guarda-as sozinha durante a monitorização USB.</p>
+<div id="trip-table" class="map-table" hidden>
+<table><thead><tr><th>Início</th><th>Duração</th><th>km</th><th>Média km/h</th><th>Máx. km/h</th><th>Litros est.</th><th>L/100 km</th><th></th></tr></thead><tbody id="trip-rows"></tbody></table>
+</div>
+<div id="trip-detail" hidden>
+<h3 id="trip-detail-title"></h3>
+<p id="trip-detail-notes" class="fault-status"></p>
+<figure><figcaption>Velocidade (km/h)<span></span></figcaption><canvas id="trip-speed-chart" role="img" aria-label="Velocidade ao longo da viagem"></canvas></figure>
+<figure><figcaption>Consumo estimado (L/h)<span></span></figcaption><canvas id="trip-fuel-chart" role="img" aria-label="Consumo estimado ao longo da viagem"></canvas></figure>
+</div>
+<p class="trip-export"><a href="/api/trips.csv">Descarregar viagens ↓</a></p>
+</section>
 <section class="diagnostic-group">
 <h3>Histórico de manutenção</h3>
 <form id="note-form"><label>Nota sobre sintoma, medição ou reparação
@@ -318,8 +347,12 @@
       <fieldset><legend>Alertas da app</legend>
         <label>Temperatura máxima (°C) <input type="number" step="any" name="coolant_max" placeholder="Desativado"></label>
         <label>Tensão mínima (V) <input type="number" step="any" name="battery_min" placeholder="Desativado"></label>
+        <label>Tensão mínima com o motor a trabalhar (V) <input type="number" step="any" name="charging_min" placeholder="Desativado"></label>
         <label>Turbo máximo (bar) <input type="number" step="any" name="boost_max" placeholder="Desativado"></label>
         <label>Duração mínima (s) <input type="number" min="0" max="300" step="1" name="alert_seconds" required value="3"></label>
+        <label>Som dos alertas <select name="alert_sound"><option value="yes">Ligado</option><option value="no">Desligado</option></select></label>
+        <button type="button" id="alert-test" class="secondary">Testar som</button>
+        <p class="fault-status">Um campo vazio desativa esse alerta. O som só toca com esta página aberta.</p>
       </fieldset>
       <fieldset><legend>Parâmetros a gravar no CSV</legend>
         <label>Gravar ao iniciar a monitorização <select name="auto_record"><option value="yes">Sim</option><option value="no">Não</option></select></label>
