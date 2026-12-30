@@ -6,6 +6,7 @@
 <title>Discovery II · Diagnóstico</title>
 <link rel="stylesheet" href="/style.css">
 <script src="/app.js" defer></script>
+<script src="/trips.js" defer></script>
 <script src="/maps.mjs" type="module"></script>
 </head>
 <body>
@@ -190,6 +191,30 @@
 <article><h3>Velocidade média</h3><div class="reading"><output id="trip_speed">—</output> <span>km/h</span></div></article>
 <article><h3>Consumo médio estimado</h3><div class="reading"><output data-reading="trip_l100">—</output> <span>L/100 km</span></div></article>
 </div>
+<p id="trip-error" class="fault-status" role="alert" hidden></p>
+<section class="diagnostic-group">
+<h3>Quilómetros totais</h3>
+<div class="reading"><output id="odometer">—</output> <span>km</span></div>
+<p id="odometer-status" class="fault-status"></p>
+<form id="odometer-form"><label>Quilómetros no quadrante <input name="km" type="number" min="0" max="999999" step="any" required></label>
+<button>Acertar total</button></form>
+<p id="odometer-result" role="status"></p>
+</section>
+<section class="diagnostic-group">
+<h3>Viagens guardadas</h3>
+<p class="fault-status">Distância e consumo são calculados a partir da velocidade e da injeção lidas na centralina. O consumo ainda não foi comparado com um abastecimento real.</p>
+<p id="trip-empty" class="fault-status">Ainda não há viagens guardadas. A app guarda-as sozinha durante a monitorização USB.</p>
+<div id="trip-table" class="map-table" hidden>
+<table><thead><tr><th>Início</th><th>Duração</th><th>km</th><th>Média km/h</th><th>Máx. km/h</th><th>Litros est.</th><th>L/100 km</th><th></th></tr></thead><tbody id="trip-rows"></tbody></table>
+</div>
+<div id="trip-detail" hidden>
+<h3 id="trip-detail-title"></h3>
+<p id="trip-detail-notes" class="fault-status"></p>
+<figure><figcaption>Velocidade (km/h)<span></span></figcaption><canvas id="trip-speed-chart" role="img" aria-label="Velocidade ao longo da viagem"></canvas></figure>
+<figure><figcaption>Consumo estimado (L/h)<span></span></figcaption><canvas id="trip-fuel-chart" role="img" aria-label="Consumo estimado ao longo da viagem"></canvas></figure>
+</div>
+<p class="trip-export"><a href="/api/trips.csv">Descarregar viagens ↓</a></p>
+</section>
 <section class="diagnostic-group">
 <h3>Histórico de manutenção</h3>
 <form id="note-form"><label>Nota sobre sintoma, medição ou reparação

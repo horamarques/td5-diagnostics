@@ -201,9 +201,25 @@ hexadecimal de temperatura sem ligar o carro.
 «Configuração» também guarda o perfil do Discovery, cartões, unidades, tema,
 gráfico inicial, campos do CSV e limites dos alertas locais. Os limites são
 introduzidos em °C, V e bar. A exportação conserva as unidades de origem.
-Em «Viagem», é possível iniciar ou terminar a viagem simulada e guardar notas
-de manutenção no CSV. A secção de centralinas em «Diagnóstico» indica as
+Em «Viagem», podes guardar notas de manutenção no CSV e, na demonstração,
+iniciar ou terminar uma viagem simulada. A secção de centralinas em «Diagnóstico» indica as
 funções documentadas cuja comunicação direta ainda não foi validada.
+
+Durante a monitorização USB, a app guarda cada viagem sozinha: distância,
+duração, velocidade média e máxima, gasóleo estimado e tempo ao ralenti. A
+viagem começa com o motor a trabalhar e continua se a ligação voltar em menos
+de 10 minutos. Falhas de leitura até 60 segundos são preenchidas com a média
+das velocidades antes e depois. Nas mais longas, a distância não é contada e a
+viagem indica o tempo sem dados. Viagens com menos de 100 metros não ficam no
+histórico. A distância vem da velocidade em km/h inteiros da centralina e ainda
+não foi comparada com o conta-quilómetros do carro.
+
+O conta-quilómetros não tem leitura pública. Em «Quilómetros totais», introduz
+o valor do quadrante uma vez e a app soma os quilómetros registados. Os que
+fizeres sem a app faltam no total, por isso acerta-o quando for preciso. Apagar
+uma viagem não altera o total. Tudo fica em `td5-registos.viagens.db`, ao lado
+do CSV e fora do git. Para uma cópia de segurança, copia esse ficheiro com o
+dashboard parado.
 
 O separador «Centralinas» permite preparar e exportar rascunhos locais para
 motor, SLABS, BCU, quadrante e SRS. Inclui também o inventário de leitura e
