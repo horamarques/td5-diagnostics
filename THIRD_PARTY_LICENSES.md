@@ -1,5 +1,8 @@
 # Third-party material
 
+The MIT licence in `LICENSE` covers this project's own code. It does not cover
+the material below, which stays under its own terms.
+
 ## Td5 fault names and SLABS vehicle data (CC BY-SA 4.0)
 
 The fault names in `engineFaultDescriptions` in `web/app.js` are a Portuguese

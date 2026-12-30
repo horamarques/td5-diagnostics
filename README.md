@@ -237,5 +237,7 @@ a precisar de validação separada dos respetivos protocolos.
 
 ## Licences and credits
 
-The Portuguese fault table is CC BY-SA 4.0. See
+The project's own code is under the [MIT licence](LICENSE). Two parts keep their
+own terms: the Portuguese fault table and the SLABS vehicle data (CC BY-SA 4.0),
+and the algorithm for the ECU key (BSD 2-Clause). See
 [third-party material](THIRD_PARTY_LICENSES.md) for credits and licences.
