@@ -597,7 +597,7 @@ function render(state) {
   el("slabs-brake").textContent = absInputs.brake_raw ?? "—";
   el("slabs-vin").textContent = slabs?.vin ?? "—";
   el("slabs-software").textContent = slabs?.software?.join(" · ") || "—";
-  const height = slabs?.heights?.at(-1) ?? {};
+  const height = state.heights?.sample ?? {};
   const slabsReadings = Object.fromEntries(Object.entries({
     left_v: slabs?.supply?.left_v, right_v: slabs?.supply?.right_v,
     left_height: height.left, right_height: height.right
@@ -630,6 +630,7 @@ function render(state) {
       }
     }
   }
+  renderHeights(state);
   el("sls").textContent = readings.sls == null ? "—" : readings.sls ? "Acesa" : "Apagada";
   el("trace").textContent = state.detail.join("\n");
   el("usb-details").hidden = !state.detail.length;

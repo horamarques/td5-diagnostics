@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Discovery II · Diagnóstico</title>
 <link rel="stylesheet" href="/style.css">
+<script src="/heights.js" defer></script>
 <script src="/app.js" defer></script>
 <script src="/maps.mjs" type="module"></script>
 </head>
@@ -121,22 +122,40 @@
     <div class="section-title"><h2 id="suspension">Suspensão traseira</h2><span id="sls-source">Sem leitura do SLABS</span></div>
     <div class="toolbar">
       <button id="slabs-read">Ler SLABS por USB</button>
+      <button id="heights-live">Ver alturas ao vivo</button>
       <button id="slabs-export" class="secondary" disabled>Exportar leitura</button>
     </div>
     <p id="slabs-status" class="fault-status" role="status">Sem leitura.</p>
+    <p id="heights-status" class="fault-status">Alturas ao vivo paradas.</p>
     <div class="sls-grid">
       <article><h3>Alimentação esquerda</h3><div class="reading"><output id="left_v">—</output> <span>V</span></div></article>
       <article><h3>Alimentação direita</h3><div class="reading"><output id="right_v">—</output> <span>V</span></div></article>
       <article><h3>Luz SLS</h3><div class="reading compact" id="sls">—</div></article>
     </div>
     <div class="metrics sls-detail">
-      <article><h3>Altura esquerda</h3><div class="reading"><output id="left_height">—</output> <span>contagens</span></div></article>
-      <article><h3>Altura direita</h3><div class="reading"><output id="right_height">—</output> <span>contagens</span></div></article>
+      <article><h3>Altura esquerda</h3><div class="reading"><output id="left_height">—</output> <span>contagens</span></div><p id="left-height-note" class="fault-status"></p></article>
+      <article><h3>Altura direita</h3><div class="reading"><output id="right_height">—</output> <span>contagens</span></div><p id="right-height-note" class="fault-status"></p></article>
       <article><h3>Relé do compressor</h3><div class="reading"><output id="compressor_v">—</output> <span>V</span></div></article>
       <article><h3>Válvula esquerda</h3><div class="reading"><output id="left_valve_v">—</output> <span>V</span></div></article>
       <article><h3>Válvula direita</h3><div class="reading"><output id="right_valve_v">—</output> <span>V</span></div></article>
       <article><h3>Válvula de descarga</h3><div class="reading"><output id="exhaust_valve_v">—</output> <span>V</span></div></article>
     </div>
+    <details>
+      <summary>Calibrar alturas em milímetros</summary>
+      <form id="height-calibration-form">
+        <p>Com as alturas ao vivo e o carro em piso plano, mede do centro de cada roda traseira ao bordo inferior do guarda-lamas. Repete com o carro noutra altura, com pelo menos 2 cm de diferença, para obter a escala real de cada lado.</p>
+        <label>Esquerda (mm) <input name="left_mm" type="number" min="1" max="1500" step="any"></label>
+        <label>Direita (mm) <input name="right_mm" type="number" min="1" max="1500" step="any"></label>
+        <button>Guardar medição</button>
+        <button type="button" id="height-calibration-clear" class="secondary">Apagar calibração</button>
+      </form>
+      <p id="height-calibration-state" class="fault-status"></p>
+      <p id="height-calibration-result" role="status"></p>
+    </details>
+    <details>
+      <summary>Subir ou descer para uma altura</summary>
+      <p class="fault-status">Este painel só lê. O movimento faz-se na linha de comandos, com o carro parado, as portas fechadas e ninguém por baixo. Para experimentar sem o carro: <code>python3 td5_height.py set --mm 480 --simulate normal</code></p>
+    </details>
     <details>
       <summary>Registar observação SLS</summary>
       <form id="sls-form">

@@ -77,6 +77,48 @@ física podem ter contagens diferentes.
 - Falhas registadas: bytes 14 (bits 0 e 1) e 15 (bits 4 e 7), sem texto
   conhecido.
 
+## Alturas ao vivo, calibração e altura pedida
+
+No separador «Suspensão», «Ver alturas ao vivo» lê as duas alturas cerca de uma
+vez por segundo até parar. Só envia pedidos de leitura. Usa a mesma ligação que
+a monitorização do motor, por isso não funcionam em simultâneo. Na linha de
+comandos: `python3 td5_height.py live`.
+
+As contagens passam a milímetros depois de medir o carro, do centro de cada roda
+ao bordo inferior do guarda-lamas. Com uma medição é usada a escala publicada,
+cerca de 1,4 mm por contagem. Com duas, a pelo menos 10 contagens de distância,
+a escala de cada lado é calculada. Uma leitura fora de 40 a 220, ou uma medição
+que as contagens não acompanham, é recusada. A calibração fica em
+`td5-altura-calibracao.json`, ao lado do CSV. É só da app e não altera a altura
+guardada no SLABS.
+
+```sh
+python3 td5_height.py calibrate --left-mm 470 --right-mm 475
+python3 td5_height.py set --mm 480 --simulate normal
+python3 td5_height.py set --mm 480 --yes
+```
+
+`set` move o carro e só existe na linha de comandos. **Ainda só correu em
+simulação.** Os comandos de descida (`31 35 28` e `31 36 28`) foram publicados a
+partir de outro Discovery 2 e nunca foram enviados a este carro. `--simulate`
+aceita `normal`, `stuck` (sensores presos) e `leak` (fuga) e não abre o cabo.
+
+O comando recusa ou para quando:
+
+- as leituras de altura estão fora da gama plausível, como o 26 de 28/11/2026;
+- a leitura não muda depois de 16 impulsos de subida ou 5 de descida;
+- a altura muda no sentido contrário ou passa muito do valor pedido;
+- há uma porta aberta, uma roda não aparece parada ou falta uma leitura;
+- o SLABS não confirma um comando;
+- passam 180 s (`--time-limit`, até 600) ou é premido Ctrl+C.
+
+O pedido tem de ficar entre 110 e 165 contagens. A roda parada lê 124 nos carros
+publicados. Se este carro ler outro valor, o comando recusa e mostra-o. Estes
+limites são escolhas do projeto e podem precisar de ajuste no carro.
+
+A altura pedida é temporária. O SLABS mantém a sua própria altura-alvo e pode
+voltar a nivelar o carro.
+
 ## Captura UART
 
 Com o Discovery parado e uma ferramenta compatível a abrir exclusivamente o

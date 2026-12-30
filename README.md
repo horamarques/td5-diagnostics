@@ -134,6 +134,11 @@ The compressor and raise routines are active commands, sent only with
 [SLS diagnostic notes](docs/sls.md) for what was confirmed on the car and what
 is still unknown.
 
+`python3 td5_height.py` shows the live heights (`live`), converts them to
+millimetres (`calibrate`) and raises or lowers the rear to a set height (`set`).
+`set` moves the car, needs `--yes` and has only run in simulation so far. Try it
+without the car: `python3 td5_height.py set --mm 480 --simulate normal`.
+
 ## Dashboard local
 
 ```sh

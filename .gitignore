@@ -7,3 +7,4 @@ __pycache__/
 td5-registos*
 td5-slabs-*.json
 td5-falhas-*.json
+td5-altura-*.json

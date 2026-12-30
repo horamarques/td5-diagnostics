@@ -112,6 +112,75 @@ class AutoRecordTests(unittest.TestCase):
         self.board.action("monitor_usb", {})
         self.assertFalse(self.board.state()["recording"])
 
+class LiveHeightDashboardTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.board = dashboard.Dashboard(Path(folder.name) / "log.csv")
+        self.addCleanup(setattr, dashboard, "run_usb_operation", dashboard.run_usb_operation)
+        self.sent = []
+
+        def operation(url, operation, report=None):
+            options = operation.keywords
+            self.sent.append(operation.func)
+            options["publish"]({"left": 140, "right": 150})
+            options["stop"].wait(2)
+
+        dashboard.run_usb_operation = operation
+
+    def wait_for(self, check):
+        deadline = time.monotonic() + 2
+        while not check(self.board.state()) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertTrue(check(self.board.state()))
+
+    def test_live_heights_run_until_stopped_and_block_other_usb_work(self):
+        self.board.action("monitor_heights", {})
+        self.wait_for(lambda state: state["heights"]["sample"])
+        self.assertTrue(self.board.state()["heights"]["active"])
+        self.assertFalse(self.board.state()["monitoring"])
+        for name in ("monitor_usb", "read_slabs", "monitor_heights"):
+            with self.assertRaises(ValueError):
+                self.board.action(name, {})
+        self.board.action("stop_heights", {})
+        self.wait_for(lambda state: not state["busy"])
+        state = self.board.state()
+        self.assertFalse(state["heights"]["active"])
+        self.assertEqual(state["heights"]["sample"]["left"], 140)
+        # The dashboard only reads.
+        self.assertEqual(self.sent, [dashboard.watch_heights])
+        with self.assertRaises(ValueError):
+            self.board.action("set_height", {"left": 150})
+
+    def test_calibration_uses_the_live_reading(self):
+        with self.assertRaises(ValueError):
+            self.board.action("calibrate_height", {"left_mm": 470, "right_mm": 480})
+        self.board.action("monitor_heights", {})
+        self.wait_for(lambda state: state["heights"]["sample"])
+        self.board.action("calibrate_height", {"left_mm": 470, "right_mm": None})
+        sample = self.board.state()["heights"]["sample"]
+        self.assertEqual((sample["left_mm"], sample["right_mm"]), (470, None))
+        self.board.action("clear_height_calibration", {})
+        self.assertIsNone(self.board.state()["heights"]["sample"]["left_mm"])
+        self.board.action("stop_heights", {})
+
+    def test_failure_ends_the_live_reading_and_reports_it(self):
+        def fail(url, operation, report=None):
+            raise RuntimeError("A SLABS não respondeu")
+
+        dashboard.run_usb_operation = fail
+        self.board.action("monitor_heights", {})
+        self.wait_for(lambda state: not state["busy"])
+        state = self.board.state()
+        self.assertFalse(state["heights"]["active"])
+        self.assertIn("A SLABS não respondeu", state["connection"])
+
+    def test_a_single_slabs_reading_also_updates_the_height(self):
+        dashboard.run_usb_operation = lambda url, operation, report=None: dict(READING)
+        self.board.action("read_slabs", {})
+        self.wait_for(lambda state: not state["busy"])
+        self.assertEqual(self.board.state()["heights"]["sample"]["implausible"], ["left", "right"])
+
 
 if __name__ == "__main__":
     unittest.main()

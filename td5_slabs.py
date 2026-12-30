@@ -3,7 +3,7 @@
 Protocol facts (address, frames, identifiers, timing) follow the evidence
 published in openostler/ostler-pack-lr-d2, references/slabs (data CC BY-SA 4.0).
 This module never clears faults. Every transmitted frame must be in ALLOWED,
-except the SLS compressor and raise routines, which are sent only on request.
+except the SLS compressor, raise and lower routines, which are sent only on request.
 """
 import argparse
 import json
@@ -42,6 +42,9 @@ COMPRESSOR_TEST = bytes.fromhex("03 31 30 28 8C")
 # Active commands. The reference tool sends these frames to raise one side.
 RAISE_LEFT = bytes.fromhex("03 31 33 28 8F")
 RAISE_RIGHT = bytes.fromhex("03 31 34 28 90")
+# Active commands published for lowering one side. Not yet tried on this car.
+LOWER_LEFT = bytes.fromhex("03 31 35 28 91")
+LOWER_RIGHT = bytes.fromhex("03 31 36 28 92")
 RAISE_CEILING = 150  # Counts. Published cars sit at about 135 to 165 when level.
 
 # Bits confirmed by the published capture. The others have no public text yet.
@@ -157,7 +160,7 @@ def fast_init(port, bitbang, uart, sleep) -> None:
 
 
 def exchange(port, request: bytes, report, *, sleep, timeout=1.0, gap=0.05,
-             allowed=ALLOWED) -> list[bytes]:
+             allowed=ALLOWED, clock=monotonic, idle=real_sleep) -> list[bytes]:
     """Send one allowed frame and return the valid frames received after its echo."""
     if request not in allowed:
         raise ValueError(f"Trama SLABS não permitida · {request.hex(' ').upper()}")
@@ -167,17 +170,17 @@ def exchange(port, request: bytes, report, *, sleep, timeout=1.0, gap=0.05,
             sleep(0.005)
         port.write_data(bytes((value,)))
     data = bytearray()
-    deadline = monotonic() + timeout
+    deadline = clock() + timeout
     last = None
-    while monotonic() < deadline:
+    while clock() < deadline:
         chunk = port.read_data_bytes(64, attempt=1)
         if chunk:
             data.extend(chunk)
-            last = monotonic()
-        elif last is not None and monotonic() - last >= gap and len(data) > len(request):
+            last = clock()
+        elif last is not None and clock() - last >= gap and len(data) > len(request):
             break
         else:
-            real_sleep(0.002)
+            idle(0.002)
     reply = bytes(data[len(request):] if data.startswith(request) else data)
     report(f"RX {reply.hex(' ').upper() or 'sem resposta'}")
     return split_frames(reply)
@@ -193,6 +196,36 @@ def positive(frames: list[bytes], service: int, option: int, report) -> bytes | 
             return None
     report(f"Pedido {service:02X} {option:02X} sem resposta válida")
     return None
+
+
+def open_session(port, bitbang, uart, log, *, quiet, attempts, retry=28.0, sleep=real_sleep,
+                 **timing) -> bytes:
+    """Wake the SLABS and return its keywords, or raise RuntimeError when it stays silent."""
+    for attempt in range(1, attempts + 1):
+        pause = quiet if attempt == 1 else retry
+        log(f"Silêncio no barramento · {pause:g} s · tentativa {attempt}/{attempts}")
+        sleep(pause)
+        fast_init(port, bitbang, uart, sleep)
+        frames = exchange(port, START, log, sleep=sleep, timeout=0.6, gap=0.12,
+                          **timing)
+        if any(frame[:3] == b"\x03\x7F\x81" for frame in frames):
+            log("Outra centralina recusou o StartCommunication · sessão do motor ainda aberta")
+        accepted = [frame for frame in frames if frame[:2] == b"\x03\xC1"]
+        if accepted:
+            keywords = accepted[0][2:4]
+            log(f"SLABS StartCommunication aceite · keywords {keywords.hex(' ').upper()}")
+            return keywords
+    raise RuntimeError("A SLABS não respondeu ao StartCommunication. Desliga a ignição "
+                       "durante 10 segundos, volta à posição II e repete.")
+
+
+def close_session(port, log, *, sleep=real_sleep, **timing) -> None:
+    sleep(0.055)
+    try:
+        if b"\x01\xC2\xC3" not in exchange(port, STOP, log, sleep=sleep, **timing):
+            log("A SLABS não confirmou o StopCommunication")
+    except OSError as error:
+        log(f"StopCommunication falhou · {error}")
 
 
 def read_slabs(port, bitbang, uart, report, *, quiet=30.0, attempts=3, retry=28.0,
@@ -221,24 +254,8 @@ def read_slabs(port, bitbang, uart, report, *, quiet=30.0, attempts=3, retry=28.
         transcript.append(line)
         report(line)
 
-    keywords = None
-    for attempt in range(1, attempts + 1):
-        pause = quiet if attempt == 1 else retry
-        log(f"Silêncio no barramento · {pause:g} s · tentativa {attempt}/{attempts}")
-        sleep(pause)
-        fast_init(port, bitbang, uart, sleep)
-        frames = exchange(port, START, log, sleep=sleep, timeout=0.6, gap=0.12)
-        if any(frame[:3] == b"\x03\x7F\x81" for frame in frames):
-            log("Outra centralina recusou o StartCommunication · sessão do motor ainda aberta")
-        accepted = [frame for frame in frames if frame[:2] == b"\x03\xC1"]
-        if accepted:
-            keywords = accepted[0][2:4]
-            log(f"SLABS StartCommunication aceite · keywords {keywords.hex(' ').upper()}")
-            break
-    if keywords is None:
-        raise RuntimeError("A SLABS não respondeu ao StartCommunication. Desliga a ignição "
-                           "durante 10 segundos, volta à posição II e repete.")
-
+    keywords = open_session(port, bitbang, uart, log, quiet=quiet, attempts=attempts,
+                            retry=retry, sleep=sleep)
     result = {"keywords": keywords.hex(" ").upper(), "identification": None,
               "logged_faults": None, "current_faults": None, "supply": None,
               "heights": [], "compressor_raw": None, "doors": [], "watch": [], "engine": [],
@@ -342,12 +359,7 @@ def read_slabs(port, bitbang, uart, report, *, quiet=30.0, attempts=3, retry=28.
                         "compressor_raw": None if relay is None else relay.hex(" ").upper(),
                         "heights_raw": None if heights is None else heights.hex(" ").upper()})
     finally:
-        sleep(0.055)
-        try:
-            if b"\x01\xC2\xC3" not in exchange(port, STOP, log, sleep=sleep):
-                log("A SLABS não confirmou o StopCommunication")
-        except OSError as error:
-            log(f"StopCommunication falhou · {error}")
+        close_session(port, log, sleep=sleep)
     return result
 
 

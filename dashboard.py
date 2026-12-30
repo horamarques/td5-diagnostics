@@ -18,6 +18,7 @@ from threading import Event, Lock, Thread
 import td5_slabs
 from td5 import decode_coolant
 from td5_ecu_config import MODULES, validate_draft
+from td5_height import CALIBRATION_FILE, LiveHeights, watch_heights
 from td5_sls import sensor_supply_status
 from td5_usb import (
     engine_readings, read_engine_fault_snapshot,
@@ -68,6 +69,7 @@ ALERT_RULES = (
 )
 ASSETS = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
           "/app.js": ("app.js", "text/javascript"),
+          "/heights.js": ("heights.js", "text/javascript"),
           "/maps.mjs": ("maps.mjs", "text/javascript")}
 
 
@@ -92,6 +94,7 @@ class Dashboard:
         self.engine_faults = None
         self.engine_identity = None
         self.slabs = None
+        self.heights = LiveHeights(log.with_name(CALIBRATION_FILE))
         self.live_sample = {}
         self.live_history = []
         self.monitor_stop = None
@@ -206,7 +209,28 @@ class Dashboard:
             with self.lock:
                 self.slabs = {**readings, "source": "usb",
                               "time": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+                if result.get("heights"):
+                    self.heights.publish(result["heights"][-1])
             self.finish_probe("SLABS lido")
+
+    def monitor_heights(self, url):
+        def publish(heights):
+            with self.lock:
+                self.heights.publish(heights)
+                self.connection = "SLABS USB · alturas ao vivo"
+
+        try:
+            run_usb_operation(url, partial(watch_heights, stop=self.heights.stop, publish=publish),
+                              report=self.trace)
+        except ImportError:
+            message = "Instala requirements-usb.txt e libusb"
+        except (OSError, RuntimeError, ValueError) as error:
+            message = f"Leitura das alturas SLABS interrompida · {error}"
+        else:
+            message = "Leitura das alturas SLABS terminada"
+        with self.lock:
+            self.heights.stop = None
+        self.finish_probe(message)
 
     def monitor(self, url, stop):
         last_sample_tick = -1
@@ -320,8 +344,17 @@ class Dashboard:
                 if self.monitor_stop is not None:
                     self.monitor_stop.set()
                     self.connection = "A terminar a monitorização USB"
+            elif name == "stop_heights":
+                if self.heights.stop is not None:
+                    self.heights.stop.set()
+                    self.connection = "A terminar a leitura das alturas"
+            elif name == "calibrate_height":
+                self.heights.add_measurement({side: data[f"{side}_mm"] for side in ("left", "right")
+                                              if data.get(f"{side}_mm") is not None})
+            elif name == "clear_height_calibration":
+                self.heights.clear_calibration()
             elif name in ("usb", "read_usb", "monitor_usb", "read_engine_faults",
-                          "read_engine_identity", "read_slabs"):
+                          "read_engine_identity", "read_slabs", "monitor_heights"):
                 phase = data.get("phase", FAULT_PHASES[0])
                 if name == "read_engine_faults" and phase not in FAULT_PHASES:
                     raise ValueError("Fase de diagnóstico inválida.")
@@ -355,6 +388,11 @@ class Dashboard:
                     self.connection = "A ler falhas do motor"
                     self.diagnostic["result"] = self.connection
                     Thread(target=self.read_faults, args=(self.usb_url, phase), daemon=True).start()
+                elif name == "monitor_heights":
+                    self.heights.start()
+                    self.connection = "A iniciar a leitura das alturas"
+                    self.diagnostic["result"] = self.connection
+                    Thread(target=self.monitor_heights, args=(self.usb_url,), daemon=True).start()
                 elif name == "read_slabs":
                     self.slabs = None
                     self.connection = "A ler o SLABS"
@@ -573,7 +611,7 @@ class Dashboard:
             return {"mode": self.mode, "connection": self.connection, "busy": self.busy,
                     "usb_url": self.usb_url, "diagnostic": self.diagnostic.copy(),
                     "engine_faults": self.engine_faults, "engine_identity": self.engine_identity,
-                    "slabs": self.slabs,
+                    "slabs": self.slabs, "heights": self.heights.state(),
                     "engine_fault_history": self.engine_fault_history[:],
                     "preferences": self.preferences.copy(), "trip_active": self.trip_active,
                     "log_fields": LOG_FIELDS,
