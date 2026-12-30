@@ -211,6 +211,10 @@ no SLABS. A identificação do motor inclui a referência da centralina e a
 monitorização inclui a posição do acelerador. Estas leituras vêm da evidência
 publicada e ainda não foram verificadas no carro.
 
+O dashboard tem cinco áreas: «Condução», «Viagens», «Suspensão», «Avarias» e
+«Configuração». Cada área tem os seus separadores e mostra só leituras que a app
+sabe fazer. Caixa automática, ACE, carroçaria e airbags não têm separador.
+
 O separador «Ar e combustível» inclui MAF, MAP, pressão atmosférica, pressão do
 turbo, temperatura da admissão e quantidade de injeção. Na demonstração,
 L/h e L/100 km são calculados a partir de dados simulados, com uma densidade de
@@ -233,9 +237,8 @@ hexadecimal de temperatura sem ligar o carro.
 «Configuração» também guarda o perfil do Discovery, cartões, unidades, tema,
 gráfico inicial, campos do CSV e limites dos alertas locais. Os limites são
 introduzidos em °C, V e bar. A exportação conserva as unidades de origem.
-Em «Viagem», podes guardar notas de manutenção no CSV e, na demonstração,
-iniciar ou terminar uma viagem simulada. A secção de centralinas em «Diagnóstico» indica as
-funções documentadas cuja comunicação direta ainda não foi validada.
+Em «Abastecimentos e serviços», podes guardar notas de manutenção no CSV. Em
+«Viagens», na demonstração, podes iniciar ou terminar uma viagem simulada.
 
 Durante a monitorização USB, a app guarda cada viagem sozinha: distância,
 duração, velocidade média e máxima, gasóleo estimado e tempo ao ralenti. A

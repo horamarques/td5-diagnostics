@@ -316,6 +316,15 @@ class PageTests(unittest.TestCase):
             for path in re.findall(r'(?:src|href)="(/[^"]*)"', self.get(page)):
                 self.assertTrue(self.get(path) or path.startswith("/api/"), path)
 
+    def test_every_tab_has_its_panel_and_every_reading_has_a_source(self):
+        page = self.get("/")
+        panels = re.findall(r'<div id="([^"]+)" role="tabpanel" aria-labelledby="([^"]+)"', page)
+        tabs = re.findall(r'<button id="([^"]+)" role="tab" [^>]*aria-controls="([^"]+)"', page)
+        self.assertEqual(sorted(tabs), sorted((tab, panel) for panel, tab in panels))
+        self.assertEqual(sorted(re.findall(r'data-group="([^"]+)"', page)),
+                         sorted(re.findall(r'<div id="([^"]+)" class="subtabs"', page)))
+        self.assertNotIn("<dd>—</dd>", page)
+
     def test_lists_and_exports(self):
         self.assertEqual(json.loads(self.get("/api/logbook")),
                          {"fillups": [], "services": [], "slabs": [], "notes": []})

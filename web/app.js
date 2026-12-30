@@ -2,8 +2,7 @@ const el = id => document.getElementById(id);
 const formats = {
   coolant: 1, rpm: 0, battery: 2, boost: 2, left_v: 2, right_v: 2,
   speed: 0, map: 2, throttle: 0, inlet_temp: 1, fuel_temp: 1, ambient_temp: 1,
-  left_height: 0, right_height: 0, compressor_v: 2, left_valve_v: 2,
-  right_valve_v: 2, exhaust_valve_v: 2, maf: 1, ambient_pressure: 2, injection: 2,
+  left_height: 0, right_height: 0, maf: 1, ambient_pressure: 2, injection: 2,
   pedal_1: 3, pedal_2: 3, pedal_3: 3, pedal_supply: 3,
   fuel_lph: 2, fuel_l100: 2, rolling_l100: 2, trip_l100: 2, trip_km: 2, trip_liters: 3,
   trip_minutes: 2, idle_minutes: 2, trip_speed: 1
@@ -258,7 +257,7 @@ const fieldNames = {
   trip_km: "Distância da viagem", trip_liters: "Gasóleo estimado", trip_minutes: "Tempo de viagem",
   idle_minutes: "Tempo ao ralenti", trip_speed: "Velocidade média"
 };
-const configKeys = ["year", "gearbox", "sls", "ace", "theme", "temperature", "pressure", "chart",
+const configKeys = ["year", "sls", "theme", "temperature", "pressure", "chart",
                     "coolant_max", "battery_min", "charging_min", "boost_max", "alert_seconds", "alert_sound",
                     "expected_faults", "auto_record"];
 
@@ -289,14 +288,9 @@ function applyPreferences(state) {
   }
   for (const key of panelCards) el(key).closest("article").hidden = !prefs.cards.includes(key);
   el("overview").classList.toggle("one-column", !prefs.cards.includes("coolant") || prefs.cards.length < 2);
-  for (const [id, hide] of [
-    ["tab-gearbox", prefs.gearbox === "manual"], ["tab-sls", prefs.sls === "no"],
-    ["tab-ace", prefs.ace === "no"],
-  ]) {
-    const tab = el(id);
-    tab.hidden = hide;
-    if (hide && tab.getAttribute("aria-selected") === "true") showTab(el("tab-overview"));
-  }
+  const suspension = el("tab-sls");
+  suspension.hidden = prefs.sls === "no";
+  if (suspension.hidden && suspension.getAttribute("aria-selected") === "true") showTab(el("tab-overview"));
   if (configEdited) return;
   el("usb-url").value = state.usb_url ?? "";
   for (const key of configKeys) currentConfig.elements.namedItem(key).value = prefs[key] ?? "";
@@ -321,12 +315,32 @@ function showTab(selected) {
     if (active) tab.scrollIntoView({block: "nearest", inline: "nearest"});
     el(tab.getAttribute("aria-controls")).hidden = !active;
   }
+  const group = selected.closest(".subtabs");
+  openTabs[group.id] = selected;
+  for (const button of groupButtons) {
+    const active = button.dataset.group === group.id;
+    if (active) button.setAttribute("aria-current", "true");
+    else button.removeAttribute("aria-current");
+    el(button.dataset.group).hidden = !active;
+  }
+}
+
+// Each area opens where it was left.
+const groupButtons = Array.from(document.querySelectorAll("[data-group]"));
+const openTabs = {};
+for (const button of groupButtons) {
+  button.addEventListener("click", () => {
+    const visible = tabs.filter(tab => tab.closest(".subtabs").id === button.dataset.group && !tab.hidden);
+    const last = openTabs[button.dataset.group];
+    // A real click, so that the charts of the opened tab are drawn as well.
+    (visible.includes(last) ? last : visible[0]).click();
+  });
 }
 
 for (const tab of tabs) {
   tab.addEventListener("click", () => showTab(tab));
   tab.addEventListener("keydown", event => {
-    const visible = tabs.filter(item => !item.hidden);
+    const visible = tabs.filter(item => !item.hidden && item.closest(".subtabs") === tab.closest(".subtabs"));
     const position = visible.indexOf(tab);
     const target = {
       ArrowLeft: visible.at(position - 1), ArrowRight: visible[(position + 1) % visible.length],
@@ -693,7 +707,7 @@ el("config-form").onsubmit = async event => {
   event.preventDefault();
   try {
     const form = new FormData(currentConfig);
-    const preferences = Object.fromEntries(configKeys.map(key => [key, form.get(key)]));
+    const preferences = {...currentPrefs, ...Object.fromEntries(configKeys.map(key => [key, form.get(key)]))};
     for (const key of ["coolant_max", "battery_min", "charging_min", "boost_max"]) {
       preferences[key] = preferences[key] === "" ? null : Number(preferences[key]);
     }
