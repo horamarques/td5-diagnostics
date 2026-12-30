@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/style.css">
 <script src="/heights.js" defer></script>
 <script src="/alerts.js" defer></script>
+<script src="/gauges.js" defer></script>
 <script src="/app.js" defer></script>
 <script src="/chart.js" defer></script>
 <script src="/live.js" defer></script>
@@ -67,14 +68,14 @@
   <section aria-labelledby="engine">
     <div class="section-title"><h2 id="engine">Motor</h2><span id="engine-source">Telemetria indisponível</span></div>
     <div class="engine-grid">
-      <article class="coolant">
+      <article class="coolant" data-gauge="coolant">
         <h3>Líquido de refrigeração</h3>
         <div class="reading"><output id="coolant">—</output> <span>°C</span></div>
       </article>
       <div class="aux">
-        <article><h3>Rotação</h3><div class="reading"><output id="rpm">—</output> <span>rpm</span></div></article>
-        <article><h3>Bateria</h3><div class="reading"><output id="battery">—</output> <span>V</span></div></article>
-        <article><h3>Pressão turbo</h3><div class="reading"><output id="boost">—</output> <span>bar</span></div></article>
+        <article data-gauge="rpm"><h3>Rotação</h3><div class="reading"><output id="rpm">—</output> <span>rpm</span></div></article>
+        <article data-gauge="battery"><h3>Bateria</h3><div class="reading"><output id="battery">—</output> <span>V</span></div></article>
+        <article data-gauge="boost"><h3>Pressão turbo</h3><div class="reading"><output id="boost">—</output> <span>bar</span></div></article>
       </div>
     </div>
   </section>
@@ -105,12 +106,12 @@
   <section aria-labelledby="engine-detail">
     <div class="section-title"><h2 id="engine-detail">Dados do motor</h2><span data-source="motor"></span></div>
     <div class="metrics">
-      <article><h3>Velocidade</h3><div class="reading"><output id="speed">—</output> <span>km/h</span></div></article>
-      <article><h3>Pressão absoluta (MAP)</h3><div class="reading"><output id="map">—</output> <span>bar</span></div></article>
-      <article><h3>Posição do acelerador</h3><div class="reading"><output id="throttle">—</output> <span>%</span></div></article>
-      <article><h3>Temperatura da admissão</h3><div class="reading"><output id="inlet_temp">—</output> <span>°C</span></div></article>
-      <article><h3>Temperatura do combustível</h3><div class="reading"><output id="fuel_temp">—</output> <span>°C</span></div></article>
-      <article><h3>Temperatura exterior</h3><div class="reading"><output id="ambient_temp">—</output> <span>°C</span></div></article>
+      <article data-gauge="speed"><h3>Velocidade</h3><div class="reading"><output id="speed">—</output> <span>km/h</span></div></article>
+      <article data-gauge="map"><h3>Pressão absoluta (MAP)</h3><div class="reading"><output id="map">—</output> <span>bar</span></div></article>
+      <article data-gauge="throttle"><h3>Posição do acelerador</h3><div class="reading"><output id="throttle">—</output> <span>%</span></div></article>
+      <article data-gauge="inlet_temp"><h3>Temperatura da admissão</h3><div class="reading"><output id="inlet_temp">—</output> <span>°C</span></div></article>
+      <article data-gauge="fuel_temp"><h3>Temperatura do combustível</h3><div class="reading"><output id="fuel_temp">—</output> <span>°C</span></div></article>
+      <article data-gauge="ambient_temp"><h3>Temperatura exterior</h3><div class="reading"><output id="ambient_temp">—</output> <span>°C</span></div></article>
     </div>
   </section>
 <section class="diagnostic-group"><h3>Equilíbrio e ralenti</h3><dl><div><dt>Correção do cilindro 1 (rpm)</dt><dd><output data-engine-field="cylinder_1">—</output></dd></div><div><dt>Correção do cilindro 2 (rpm)</dt><dd><output data-engine-field="cylinder_2">—</output></dd></div><div><dt>Correção do cilindro 3 (rpm)</dt><dd><output data-engine-field="cylinder_3">—</output></dd></div><div><dt>Correção do cilindro 4 (rpm)</dt><dd><output data-engine-field="cylinder_4">—</output></dd></div><div><dt>Correção do cilindro 5 (rpm)</dt><dd><output data-engine-field="cylinder_5">—</output></dd></div><div><dt>Desvio do ralenti (rpm)</dt><dd><output data-engine-field="idle_error">—</output></dd></div></dl><figure>
@@ -128,12 +129,12 @@
     <p id="maf-fault-status"></p>
     <div class="air-grid">
       <div class="metrics air-metrics">
-        <article><h3>Caudal de ar (MAF)</h3><div class="reading"><output id="maf">—</output> <span>kg/h</span></div></article>
-        <article><h3>Pressão atmosférica</h3><div class="reading"><output id="ambient_pressure">—</output> <span>bar</span></div></article>
-        <article><h3>Pressão do turbo</h3><div class="reading"><output data-reading="boost">—</output> <span>bar</span></div></article>
-        <article><h3>Pressão absoluta (MAP)</h3><div class="reading"><output data-reading="map">—</output> <span>bar</span></div></article>
-        <article><h3>Temperatura da admissão</h3><div class="reading"><output data-reading="inlet_temp">—</output> <span>°C</span></div></article>
-        <article><h3>Quantidade de injeção</h3><div class="reading"><output id="injection">—</output> <span>mg/curso</span></div></article>
+        <article data-gauge="maf"><h3>Caudal de ar (MAF)</h3><div class="reading"><output id="maf">—</output> <span>kg/h</span></div></article>
+        <article data-gauge="ambient_pressure"><h3>Pressão atmosférica</h3><div class="reading"><output id="ambient_pressure">—</output> <span>bar</span></div></article>
+        <article data-gauge="boost"><h3>Pressão do turbo</h3><div class="reading"><output data-reading="boost">—</output> <span>bar</span></div></article>
+        <article data-gauge="map"><h3>Pressão absoluta (MAP)</h3><div class="reading"><output data-reading="map">—</output> <span>bar</span></div></article>
+        <article data-gauge="inlet_temp"><h3>Temperatura da admissão</h3><div class="reading"><output data-reading="inlet_temp">—</output> <span>°C</span></div></article>
+        <article data-gauge="injection"><h3>Quantidade de injeção</h3><div class="reading"><output id="injection">—</output> <span>mg/curso</span></div></article>
       </div>
       <div class="air-charts">
         <article><h3>Caudal de ar × rotação</h3><canvas id="maf-rpm" width="460" height="100" role="img" aria-label="Caudal de ar em função da rotação"></canvas><div class="axis"><span>kg/h ↑</span><span>rpm →</span></div></article>
@@ -398,6 +399,12 @@
         <label>Som dos alertas <select name="alert_sound"><option value="yes">Ligado</option><option value="no">Desligado</option></select></label>
         <button type="button" id="alert-test" class="secondary">Testar som</button>
         <p class="fault-status">Um campo vazio desativa esse alerta. O som só toca com esta página aberta.</p>
+      </fieldset>
+      <fieldset><legend>Red line dos gauges</legend>
+        <label>Rotação (rpm) <input type="number" step="any" name="rpm_max" placeholder="Sem red line"></label>
+        <label>Temperatura da admissão (°C) <input type="number" step="any" name="inlet_temp_max" placeholder="Sem red line"></label>
+        <label>Temperatura do combustível (°C) <input type="number" step="any" name="fuel_temp_max" placeholder="Sem red line"></label>
+        <p class="fault-status">Mudam só a cor dos gauges, sem som. Refrigeração, bateria e turbo usam os limites dos alertas. 4850 rpm é a rotação máxima regulada do Td5. As duas temperaturas são estimativas.</p>
       </fieldset>
       <fieldset><legend>Parâmetros a gravar no CSV</legend>
         <label>Gravar ao iniciar a monitorização <select name="auto_record"><option value="yes">Sim</option><option value="no">Não</option></select></label>

@@ -61,6 +61,9 @@ DEFAULT_PREFS = {
     # full load gives about 1.0 to 1.2 bar and the ECU cuts fuel at about 1.42 bar.
     "coolant_max": 105, "battery_min": 12.0, "charging_min": 13.0, "boost_max": 1.3,
     "alert_seconds": 3, "alert_sound": "yes",
+    # Red lines that only colour the dials. 4850 rpm is the maximum governed speed in the workshop
+    # manual. The two temperatures are estimates: no published Td5 limit was found.
+    "rpm_max": 4850, "inlet_temp_max": 80, "fuel_temp_max": 90,
     # Engine fault codes known to be present on this car, such as 01-7 and 05-7 with the MAF
     # unplugged, so that a new fault stands out in the list.
     "expected_faults": "", "auto_record": "yes",
@@ -78,6 +81,7 @@ ALERT_RULES = (
     ("boost_max", "boost", "Pressão do turbo acima do limite", 1),
 )
 ALERT_LIMITS = tuple(rule[0] for rule in ALERT_RULES)
+GAUGE_LIMITS = ("rpm_max", "inlet_temp_max", "fuel_temp_max")
 RUNNING_RPM = 600  # Above cranking speed, so the alternator should be charging.
 # A lost reply can delay a sample by several seconds. A longer gap restarts the alert timers.
 MAX_SAMPLE_GAP = 10
@@ -88,6 +92,7 @@ ASSETS = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/cs
           "/app.js": ("app.js", "text/javascript"),
           "/conducao": ("drive.html", "text/html"), "/drive.css": ("drive.css", "text/css"),
           "/drive.js": ("drive.js", "text/javascript"),
+          "/gauges.js": ("gauges.js", "text/javascript"),
           "/alerts.js": ("alerts.js", "text/javascript"),
           "/chart.js": ("chart.js", "text/javascript"),
           "/live.js": ("live.js", "text/javascript"),
@@ -866,7 +871,7 @@ def validated_preferences(values):
     year = prefs["year"]
     if not isinstance(year, str) or (year and not re.fullmatch(r"\d{4}", year)):
         raise ValueError("Introduz o ano com quatro algarismos.")
-    for key in ALERT_LIMITS:
+    for key in ALERT_LIMITS + GAUGE_LIMITS:
         value = prefs[key]
         if value is not None and (type(value) not in (int, float) or not isfinite(value)):
             raise ValueError("Limite de aviso inválido.")

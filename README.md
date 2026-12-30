@@ -171,6 +171,15 @@ omissão são 105 °C, 12,0 V, 13,0 V com o motor a trabalhar e 1,3 bar de turbo
 São valores de partida, editáveis em «Configuração». Um campo vazio desativa o
 alerta. Limites vazios guardados numa versão anterior recebem estes valores.
 
+No «Painel», em «Motor» e em «Ar e combustível», cada leitura tem um gauge. A
+zona vermelha começa na red line e a amarela mostra que o valor está perto.
+Dentro da red line, o cartão fica vermelho e indica o limite. Refrigeração,
+bateria e turbo usam os limites dos alertas, e o MAP usa o limite do turbo mais
+a pressão atmosférica. A rotação usa 4850 rpm, a rotação máxima regulada no
+manual de oficina. Os 80 °C da admissão e os 90 °C do combustível são
+estimativas do projeto. Estes três valores mudam-se em «Configuração» e não
+tocam o alerta. As leituras sem limite conhecido têm gauge sem zona vermelha.
+
 Se uma resposta do motor se perder, o pedido é repetido. Se a ligação cair, a
 app volta a ligar ao fim de 2, 5, 10 e depois 15 segundos, até carregares em
 «Terminar monitorização». A gravação continua no mesmo CSV, com uma falha nas

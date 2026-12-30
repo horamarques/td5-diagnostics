@@ -126,3 +126,30 @@ textarea{font:inherit;resize:vertical;width:min(65vw,550px);padding:7px;border:1
 .subtabs{display:flex;flex-wrap:wrap;gap:6px;padding:12px 0 4px}
 .subtabs button{background:none;color:var(--muted);border-color:var(--line);border-radius:99px;padding:6px 14px}
 .subtabs button[aria-selected=true]{color:var(--green);border-color:var(--green)}
+
+/* Dials with a red line. The four on the first tab have the same size. */
+@media(min-width:821px){#overview .engine-grid{grid-template-columns:minmax(0,1fr) minmax(0,3fr)}#overview.one-column .engine-grid{grid-template-columns:1fr}}
+:root{--red:#ff6b5e}
+:root[data-theme="day"]{--red:#b3261e}
+.gauge{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0}
+.gauge h3{min-height:1.4em}
+.gauge svg{display:block;width:100%;max-width:230px;margin-top:4px}
+.gauge path{fill:none;stroke-width:10}
+.gauge .gauge-track{stroke:var(--line)}
+.gauge .gauge-fill{stroke:var(--green)}
+.gauge .gauge-near{stroke:var(--amber);stroke-width:5}
+.gauge .gauge-red{stroke:var(--red);stroke-width:12}
+.gauge .gauge-needle{fill:var(--text);transform-origin:100px 100px;transition:transform .4s}
+.gauge-hub{fill:var(--text)}
+.gauge-end{fill:var(--muted);font-size:14px;text-anchor:middle}
+.gauge .reading,.gauge.coolant .reading,.aux .gauge .reading,.air-grid .gauge .reading{font-size:clamp(20px,2.3vw,34px);line-height:1.15}
+.gauge-note{margin-top:4px;min-height:2.8em;color:var(--muted);font-size:13px}
+.gauge[data-state=near] .gauge-fill{stroke:var(--amber)}
+.gauge[data-state=near] .gauge-note{color:var(--amber)}
+.gauge[data-state=red]{border-color:var(--red);box-shadow:inset 0 0 0 2px var(--red);background:color-mix(in srgb,var(--red) 16%,var(--panel))}
+.gauge[data-state=red] .gauge-fill{stroke:var(--red)}
+.gauge[data-state=red] .gauge-note{color:var(--text);font-weight:bold}
+.gauge.old{opacity:.55}
+@media(prefers-reduced-motion:reduce){.gauge .gauge-needle{transition:none}}
+@media(max-width:500px){.aux{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-height:460px) and (min-width:821px){.gauge svg{max-width:120px}.gauge-note{min-height:0}}

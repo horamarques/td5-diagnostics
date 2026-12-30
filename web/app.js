@@ -259,6 +259,7 @@ const fieldNames = {
 };
 const configKeys = ["year", "sls", "theme", "temperature", "pressure", "chart",
                     "coolant_max", "battery_min", "charging_min", "boost_max", "alert_seconds", "alert_sound",
+                    "rpm_max", "inlet_temp_max", "fuel_temp_max",
                     "expected_faults", "auto_record"];
 
 function fillOptions(container, name, keys, selected) {
@@ -599,6 +600,9 @@ function render(state) {
       }
     }
   }
+  renderGauges(readings, state.preferences ?? {}, demo || (state.monitoring && !state.reconnecting),
+    (key, value) => displayedValue(key, value).toLocaleString("pt-PT", {maximumFractionDigits: formats[key]})
+      + ` ${el(key).nextElementSibling.textContent}`);
   renderHeights(state);
   el("sls").textContent = readings.sls == null ? "—" : readings.sls ? "Acesa" : "Apagada";
   el("trace").textContent = state.detail.join("\n");
@@ -638,6 +642,7 @@ async function refresh() {
     if (recovered) showError("");
   } catch {
     online = false;
+    markGaugesOld();
     el("mode").textContent = "SERVIDOR INDISPONÍVEL";
     el("engine-source").textContent = "Leituras anteriores";
     el("sls-source").textContent = "Leituras anteriores";
@@ -708,7 +713,8 @@ el("config-form").onsubmit = async event => {
   try {
     const form = new FormData(currentConfig);
     const preferences = {...currentPrefs, ...Object.fromEntries(configKeys.map(key => [key, form.get(key)]))};
-    for (const key of ["coolant_max", "battery_min", "charging_min", "boost_max"]) {
+    for (const key of ["coolant_max", "battery_min", "charging_min", "boost_max",
+                       "rpm_max", "inlet_temp_max", "fuel_temp_max"]) {
       preferences[key] = preferences[key] === "" ? null : Number(preferences[key]);
     }
     preferences.alert_seconds = Number(preferences.alert_seconds);
