@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Discovery II · Diagnóstico</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+<script src="/maps.mjs" type="module"></script>
+</head>
+<body>
+<header>
+  <div><p class="eyebrow">LAND ROVER / TD5</p><h1>Discovery II</h1></div>
+  <div class="connection"><span id="mode">SEM DADOS DO CARRO</span><p id="connection" role="status">Por ligar</p></div>
+</header>
+<div class="toolbar">
+  <button id="quick-monitor">Iniciar monitorização</button>
+  <button id="usb">Testar ligação USB</button>
+  <button id="demo" class="secondary">Iniciar demonstração</button>
+  <button id="record" class="secondary" aria-pressed="false">Gravar demonstração</button>
+  <a href="/api/log.csv">Descarregar CSV ↓</a>
+</div>
+<p id="error" role="alert" hidden></p>
+<nav class="tabs" aria-label="Áreas do painel" role="tablist">
+  <button id="tab-overview" role="tab" aria-selected="true" aria-controls="overview">Painel</button>
+  <button id="tab-engine" role="tab" aria-selected="false" aria-controls="motor" tabindex="-1">Motor</button>
+  <button id="tab-air" role="tab" aria-selected="false" aria-controls="air" tabindex="-1">Ar e combustível</button>
+  <button id="tab-sls" role="tab" aria-selected="false" aria-controls="slabs" tabindex="-1">Suspensão</button>
+  <button id="tab-brakes" role="tab" aria-selected="false" aria-controls="brakes" tabindex="-1">ABS / HDC</button>
+  <button id="tab-gearbox" role="tab" aria-selected="false" aria-controls="gearbox" tabindex="-1">Caixa</button>
+  <button id="tab-ace" role="tab" aria-selected="false" aria-controls="ace" tabindex="-1">ACE</button>
+  <button id="tab-body" role="tab" aria-selected="false" aria-controls="body" tabindex="-1">Carroçaria</button>
+  <button id="tab-journey" role="tab" aria-selected="false" aria-controls="journey" tabindex="-1">Viagem</button>
+  <button id="tab-alarms" role="tab" aria-selected="false" aria-controls="alerts" tabindex="-1">Alarmes <span id="alarm-count"></span></button>
+  <button id="tab-diagnostic" role="tab" aria-selected="false" aria-controls="diagnostic" tabindex="-1">Diagnóstico</button>
+  <button id="tab-config" role="tab" aria-selected="false" aria-controls="configuration" tabindex="-1">Configuração</button>
+  <button id="tab-ecu" role="tab" aria-selected="false" aria-controls="ecu-settings" tabindex="-1">Centralinas</button>
+  <button id="tab-maps" role="tab" aria-selected="false" aria-controls="maps" tabindex="-1">Mapas Td5</button>
+</nav>
+<main>
+<p class="catalog-note">— indica uma leitura indisponível.</p>
+<div id="overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
+  <section aria-labelledby="engine">
+    <div class="section-title"><h2 id="engine">Motor</h2><span id="engine-source">Telemetria indisponível</span></div>
+    <div class="engine-grid">
+      <article class="coolant">
+        <h3>Líquido de refrigeração</h3>
+        <div class="reading"><output id="coolant">—</output> <span>°C</span></div>
+        <label class="chart-label">Gráfico
+          <select id="trend-field">
+            <option value="coolant">Refrigeração (°C)</option>
+            <option value="rpm">Rotação (rpm)</option>
+            <option value="battery">Bateria (V)</option>
+            <option value="boost">Turbo (bar)</option>
+          </select>
+        </label>
+        <canvas id="trend" width="620" height="100" role="img" aria-label="Histórico recente da refrigeração"></canvas>
+      </article>
+      <div class="aux">
+        <article><h3>Rotação</h3><div class="reading"><output id="rpm">—</output> <span>rpm</span></div></article>
+        <article><h3>Bateria</h3><div class="reading"><output id="battery">—</output> <span>V</span></div></article>
+        <article><h3>Pressão turbo</h3><div class="reading"><output id="boost">—</output> <span>bar</span></div></article>
+      </div>
+    </div>
+  </section>
+  <div id="overview-alert" class="summary-line"></div>
+</div>
+<div id="motor" role="tabpanel" aria-labelledby="tab-engine" tabindex="0" hidden>
+  <section aria-labelledby="engine-detail">
+    <div class="section-title"><h2 id="engine-detail">Dados do motor</h2><span data-source="motor"></span></div>
+    <div class="metrics">
+      <article><h3>Velocidade</h3><div class="reading"><output id="speed">—</output> <span>km/h</span></div></article>
+      <article><h3>Pressão absoluta (MAP)</h3><div class="reading"><output id="map">—</output> <span>bar</span></div></article>
+      <article><h3>Posição do acelerador</h3><div class="reading"><output id="throttle">—</output> <span>%</span></div></article>
+      <article><h3>Temperatura da admissão</h3><div class="reading"><output id="inlet_temp">—</output> <span>°C</span></div></article>
+      <article><h3>Temperatura do combustível</h3><div class="reading"><output id="fuel_temp">—</output> <span>°C</span></div></article>
+      <article><h3>Temperatura exterior</h3><div class="reading"><output id="ambient_temp">—</output> <span>°C</span></div></article>
+    </div>
+  </section>
+<section class="diagnostic-group"><h3>Equilíbrio e ralenti</h3><dl><div><dt>Correção do cilindro 1 (rpm)</dt><dd><output data-engine-field="cylinder_1">—</output></dd></div><div><dt>Correção do cilindro 2 (rpm)</dt><dd><output data-engine-field="cylinder_2">—</output></dd></div><div><dt>Correção do cilindro 3 (rpm)</dt><dd><output data-engine-field="cylinder_3">—</output></dd></div><div><dt>Correção do cilindro 4 (rpm)</dt><dd><output data-engine-field="cylinder_4">—</output></dd></div><div><dt>Correção do cilindro 5 (rpm)</dt><dd><output data-engine-field="cylinder_5">—</output></dd></div><div><dt>Desvio do ralenti (rpm)</dt><dd><output data-engine-field="idle_error">—</output></dd></div></dl><figure>
+  <canvas id="injector-trend" width="620" height="180" style="max-width:100%" role="img" aria-label="Histórico das correções dos cinco cilindros em RPM"></canvas>
+  <figcaption id="injector-legend"></figcaption>
+  <p id="injector-status" role="status"></p>
+</figure></section>
+<section class="diagnostic-group"><h3>Pedal e atuadores</h3><dl><div><dt>Pista 1 (V)</dt><dd><output id="pedal_1">—</output></dd></div><div><dt>Pista 2 (V)</dt><dd><output id="pedal_2">—</output></dd></div><div><dt>Pista 3 (V), se equipada</dt><dd><output id="pedal_3">—</output></dd></div><div><dt>Alimentação do pedal (V)</dt><dd><output id="pedal_supply">—</output></dd></div><div><dt>Comando da EGR (%)</dt><dd><output data-engine-field="egr_command">—</output></dd></div><div><dt>Comando da borboleta da EGR (%), se equipada</dt><dd><output data-engine-field="egr_inlet">—</output></dd></div><div><dt>Comando da wastegate (%)</dt><dd><output data-engine-field="wastegate_command">—</output></dd></div></dl></section>
+<section class="diagnostic-group"><h3>Interruptores e pedidos</h3><dl><div><dt>Travão 1</dt><dd><output data-engine-field="brake_primary">—</output></dd></div><div><dt>Travão 2, se equipado</dt><dd><output data-engine-field="brake_secondary">—</output></dd></div><div><dt>Embraiagem</dt><dd><output data-engine-field="clutch">—</output></dd></div><div><dt>Gama alta/baixa</dt><dd><output data-engine-field="transfer_low">—</output></dd></div><div><dt>Posição P/N ou condução, caixa automática</dt><dd>—</dd></div><div><dt>Interruptor principal do cruise control</dt><dd><output data-engine-field="cruise_main">—</output></dd></div><div><dt>Retomar/desligar cruise control</dt><dd><output data-engine-field="cruise_resume">—</output></dd></div><div><dt>Definir/acelerar cruise control</dt><dd><output data-engine-field="cruise_set">—</output></dd></div><div><dt>Pedido da embraiagem do A/C</dt><dd><output data-engine-field="ac_clutch_request">—</output></dd></div><div><dt>Comando da embraiagem do A/C</dt><dd><output data-engine-field="ac_clutch_drive">—</output></dd></div><div><dt>Pedido da ventoinha do condensador</dt><dd><output data-engine-field="ac_fan_request">—</output></dd></div><div><dt>Comando da ventoinha do condensador</dt><dd><output data-engine-field="ac_fan_drive">—</output></dd></div></dl></section>
+<section class="diagnostic-group"><h3>Saídas e sensores</h3><dl><div><dt>Relé principal</dt><dd><output data-engine-field="main_relay">—</output></dd></div><div><dt>Relé da bomba de gasóleo</dt><dd><output data-engine-field="fuel_pump_relay">—</output></dd></div><div><dt>Relé das velas de incandescência</dt><dd><output data-engine-field="glow_relay">—</output></dd></div><div><dt>Luz das velas</dt><dd><output data-engine-field="glow_lamp">—</output></dd></div><div><dt>Luz de avaria do motor (MIL)</dt><dd><output data-engine-field="mil_on">—</output></dd></div><div><dt>Tensão direta da bateria (V)</dt><dd><output data-engine-field="battery_direct">—</output></dd></div><div><dt>Tensão do sensor MAF (V)</dt><dd><output data-engine-field="maf_sensor_v">—</output></dd></div><div><dt>MAP direto (bar)</dt><dd><output data-engine-field="map_direct">—</output></dd></div><div><dt>Pressão atmosférica direta (bar)</dt><dd><output data-engine-field="ambient_direct">—</output></dd></div></dl></section>
+</div>
+<div id="air" role="tabpanel" aria-labelledby="tab-air" tabindex="0" hidden>
+  <section aria-labelledby="air-title">
+    <div class="section-title"><h2 id="air-title">Ar e combustível</h2><span data-source="motor">Telemetria indisponível</span></div>
+    <p id="maf-fault-status"></p>
+    <div class="air-grid">
+      <div class="metrics air-metrics">
+        <article><h3>Caudal de ar (MAF)</h3><div class="reading"><output id="maf">—</output> <span>kg/h</span></div></article>
+        <article><h3>Pressão atmosférica</h3><div class="reading"><output id="ambient_pressure">—</output> <span>bar</span></div></article>
+        <article><h3>Pressão do turbo</h3><div class="reading"><output data-reading="boost">—</output> <span>bar</span></div></article>
+        <article><h3>Pressão absoluta (MAP)</h3><div class="reading"><output data-reading="map">—</output> <span>bar</span></div></article>
+        <article><h3>Temperatura da admissão</h3><div class="reading"><output data-reading="inlet_temp">—</output> <span>°C</span></div></article>
+        <article><h3>Quantidade de injeção</h3><div class="reading"><output id="injection">—</output> <span>mg/curso</span></div></article>
+      </div>
+      <div class="air-charts">
+        <article><h3>Caudal de ar × rotação</h3><canvas id="maf-rpm" width="460" height="100" role="img" aria-label="Caudal de ar em função da rotação"></canvas><div class="axis"><span>kg/h ↑</span><span>rpm →</span></div></article>
+        <article><h3>Pressão do turbo × rotação</h3><canvas id="boost-rpm" width="460" height="100" role="img" aria-label="Pressão do turbo em função da rotação"></canvas><div class="axis"><span>bar ↑</span><span>rpm →</span></div></article>
+      </div>
+    </div>
+  </section>
+  <section aria-labelledby="fuel-title">
+    <div class="section-title"><h2 id="fuel-title">Consumo estimado</h2></div>
+    <div class="metrics fuel-metrics">
+      <article><h3>Caudal de combustível</h3><div class="reading"><output id="fuel_lph">—</output> <span>L/h</span></div></article>
+      <article><h3>Instantâneo em andamento</h3><div class="reading"><output id="fuel_l100">—</output> <span>L/100 km</span></div></article>
+      <article><h3>Média da viagem</h3><div class="reading"><output id="trip_l100">—</output> <span>L/100 km</span></div></article>
+      <article><h3>Média móvel em andamento</h3><div class="reading"><output id="rolling_l100">—</output> <span>L/100 km</span></div><p class="fault-status">Até aos últimos 80,5 km com dados.</p></article>
+    </div>
+  </section>
+<section class="diagnostic-group"><h3>Ar e injeção avançados</h3><p class="fault-status">Leituras a confirmar na versão da centralina.</p><dl><div><dt>Massa de ar por curso (MAF) (mg/curso)</dt><dd><output data-engine-field="maf_mass">—</output></dd></div><div><dt>Massa de ar por curso (MAP) (mg/curso)</dt><dd><output data-engine-field="map_mass">—</output></dd></div><div><dt>Pedido do condutor (mg/curso)</dt><dd><output data-engine-field="driver_demand">—</output></dd></div><div><dt>Limite de fumo (mg/curso)</dt><dd><output data-engine-field="smoke_limit">—</output></dd></div><div><dt>Limite de binário (mg/curso)</dt><dd><output data-engine-field="torque_limit">—</output></dd></div><div><dt>Pedido de ralenti (mg/curso)</dt><dd><output data-engine-field="idle_demand">—</output></dd></div></dl></section>
+</div>
+<div id="slabs" role="tabpanel" aria-labelledby="tab-sls" tabindex="0" hidden>
+  <section aria-labelledby="suspension">
+    <div class="section-title"><h2 id="suspension">Suspensão traseira</h2><span id="sls-source">Sem leitura do SLABS</span></div>
+    <div class="toolbar">
+      <button id="slabs-read">Ler SLABS por USB</button>
+      <button id="slabs-export" class="secondary" disabled>Exportar leitura</button>
+    </div>
+    <p id="slabs-status" class="fault-status" role="status">Sem leitura.</p>
+    <div class="sls-grid">
+      <article><h3>Alimentação esquerda</h3><div class="reading"><output id="left_v">—</output> <span>V</span></div></article>
+      <article><h3>Alimentação direita</h3><div class="reading"><output id="right_v">—</output> <span>V</span></div></article>
+      <article><h3>Luz SLS</h3><div class="reading compact" id="sls">—</div></article>
+    </div>
+    <div class="metrics sls-detail">
+      <article><h3>Altura esquerda</h3><div class="reading"><output id="left_height">—</output> <span>contagens</span></div></article>
+      <article><h3>Altura direita</h3><div class="reading"><output id="right_height">—</output> <span>contagens</span></div></article>
+      <article><h3>Relé do compressor</h3><div class="reading"><output id="compressor_v">—</output> <span>V</span></div></article>
+      <article><h3>Válvula esquerda</h3><div class="reading"><output id="left_valve_v">—</output> <span>V</span></div></article>
+      <article><h3>Válvula direita</h3><div class="reading"><output id="right_valve_v">—</output> <span>V</span></div></article>
+      <article><h3>Válvula de descarga</h3><div class="reading"><output id="exhaust_valve_v">—</output> <span>V</span></div></article>
+    </div>
+    <details>
+      <summary>Registar observação SLS</summary>
+      <form id="sls-form">
+        <p>Em piso plano, mede do centro de cada roda traseira ao bordo inferior do respetivo guarda-lamas.</p>
+        <label>Altura física esquerda (mm) <input name="left_height_mm" type="number" min="1" max="1500" step="any"></label>
+        <label>Altura física direita (mm) <input name="right_height_mm" type="number" min="1" max="1500" step="any"></label>
+        <label>Alimentação esquerda (V) <input name="left_v" type="number" min="0" step="any"></label>
+        <label>Alimentação direita (V) <input name="right_v" type="number" min="0" step="any"></label>
+        <label class="check"><input type="checkbox" name="sls"> Luz SLS acesa</label>
+        <button>Guardar no histórico</button>
+      </form>
+      <p id="saved" role="status"></p>
+    </details>
+    <p id="sls-measured">Sem medições físicas registadas.</p>
+  </section>
+<section class="diagnostic-group">
+  <h3>Falhas do SLABS</h3>
+  <p class="fault-status" id="slabs-fault-status">Sem leitura USB.</p>
+  <ul id="slabs-fault-list"></ul>
+  <p class="fault-status">Também podes registar aqui os códigos obtidos com outro equipamento ou numa oficina.</p>
+  <form id="sls-fault-form">
+    <label>Código <input name="code" maxlength="24" required></label>
+    <label>Descrição <input name="description" maxlength="240"></label>
+    <label>Estado <select name="status"><option>Não indicado</option><option>Atual</option><option>Intermitente</option></select></label>
+    <label>Ocorrências <input name="count" type="number" min="0" max="65535"></label>
+    <button>Guardar falha no CSV</button>
+  </form>
+  <p id="sls-fault-result" role="status"></p>
+  <ul id="sls-fault-list"></ul>
+</section>
+<section class="diagnostic-group"><h3>Entradas e configuração SLABS</h3><p class="fault-status">A altura-alvo guardada não é disponibilizada para leitura no diagnóstico documentado.</p><dl><div><dt>Portas abertas segundo o SLABS</dt><dd id="slabs-doors">—</dd></div><div><dt>Pedido de subir/descer pelo comando</dt><dd>—</dd></div><div><dt>Calibração</dt><dd>—</dd></div><div><dt>Modo de transporte</dt><dd>—</dd></div><div><dt>Suspensão pneumática ou molas</dt><dd>—</dd></div><div><dt>Bateria vista pelo SLABS (V)</dt><dd id="slabs-battery">—</dd></div><div><dt>Relé do compressor · valor bruto</dt><dd id="slabs-compressor">—</dd></div><div><dt>Blocos de definições · valores brutos</dt><dd id="slabs-settings">—</dd></div></dl></section>
+</div>
+<div id="brakes" role="tabpanel" aria-labelledby="tab-brakes" tabindex="0" hidden><h2 class="diagnostic-title">ABS e HDC</h2><section class="diagnostic-group"><h3>Sensores das rodas</h3><p class="fault-status">Leitura do SLABS por USB. A ordem das rodas, a unidade da velocidade e a escala da tensão estão por confirmar.</p><dl><div><dt>Dianteira esquerda · velocidade (valor bruto)</dt><dd id="slabs-wheel-speed-0">—</dd></div><div><dt>Dianteira esquerda · tensão (V)</dt><dd id="slabs-wheel-v-0">—</dd></div><div><dt>Dianteira direita · velocidade (valor bruto)</dt><dd id="slabs-wheel-speed-1">—</dd></div><div><dt>Dianteira direita · tensão (V)</dt><dd id="slabs-wheel-v-1">—</dd></div><div><dt>Traseira esquerda · velocidade (valor bruto)</dt><dd id="slabs-wheel-speed-2">—</dd></div><div><dt>Traseira esquerda · tensão (V)</dt><dd id="slabs-wheel-v-2">—</dd></div><div><dt>Traseira direita · velocidade (valor bruto)</dt><dd id="slabs-wheel-speed-3">—</dd></div><div><dt>Traseira direita · tensão (V)</dt><dd id="slabs-wheel-v-3">—</dd></div></dl></section>
+<section class="diagnostic-group"><h3>Modulador e alimentação</h3><dl><div><dt>Válvula de entrada (V)</dt><dd>—</dd></div><div><dt>Válvula de saída dianteira esquerda (V)</dt><dd>—</dd></div><div><dt>Válvula de saída dianteira direita (V)</dt><dd>—</dd></div><div><dt>Válvula de saída traseira esquerda (V)</dt><dd>—</dd></div><div><dt>Válvula de saída traseira direita (V)</dt><dd>—</dd></div><div><dt>Comando do relé da bomba ABS (V)</dt><dd>—</dd></div><div><dt>Retorno do relé da bomba ABS (V)</dt><dd>—</dd></div><div><dt>Shuttle switch</dt><dd>—</dd></div><div><dt>Saída de travagem HDC</dt><dd>—</dd></div><div><dt>Alimentação do SLABS (V)</dt><dd id="slabs-supply">—</dd></div><div><dt>Tensão interna (V)</dt><dd>—</dd></div><div><dt>Referência de massa (V)</dt><dd>—</dd></div></dl></section>
+<section class="diagnostic-group"><h3>Entradas e avisos</h3><p class="fault-status">A sessão de diagnóstico SLABS pode terminar por volta dos 8 km/h.</p><dl><div><dt>Neutro</dt><dd id="slabs-neutral">—</dd></div><div><dt>Marcha-atrás</dt><dd id="slabs-reverse">—</dd></div><div><dt>Reduzidas</dt><dd id="slabs-low">—</dd></div><div><dt>Bloqueio do diferencial</dt><dd id="slabs-difflock">—</dd></div><div><dt>Travão · valor analógico bruto</dt><dd id="slabs-brake">—</dd></div><div><dt>Interruptor HDC</dt><dd>—</dd></div><div><dt>Luz ABS</dt><dd>—</dd></div><div><dt>Luz TC</dt><dd>—</dd></div><div><dt>Luz HDC</dt><dd>—</dd></div><div><dt>Aviso HDC</dt><dd>—</dd></div><div><dt>Luz do travão</dt><dd>—</dd></div></dl></section>
+</div>
+<div id="gearbox" role="tabpanel" aria-labelledby="tab-gearbox" tabindex="0" hidden><h2 class="diagnostic-title">Caixa automática</h2><section class="diagnostic-group"><h3>Caixa automática · Bosch GS8.87.0</h3><p class="fault-status">Disponível apenas em versões com caixa automática. Temperatura do óleo por confirmar.</p><dl><div><dt>Posição do seletor</dt><dd>—</dd></div><div><dt>Sinais do seletor W/X/Y/Z</dt><dd>—</dd></div><div><dt>Mudança engrenada</dt><dd>—</dd></div><div><dt>Tipo de transição</dt><dd>—</dd></div><div><dt>Programa da caixa</dt><dd>—</dd></div><div><dt>Kickdown</dt><dd>—</dd></div><div><dt>Rotações da turbina (rpm)</dt><dd>—</dd></div><div><dt>Rotações do veio de saída (rpm)</dt><dd>—</dd></div><div><dt>Solenoide 1</dt><dd>—</dd></div><div><dt>Solenoide 2</dt><dd>—</dd></div><div><dt>Solenoide 3</dt><dd>—</dd></div><div><dt>Bloqueio do conversor</dt><dd>—</dd></div><div><dt>Pressão de modulação</dt><dd>—</dd></div><div><dt>Temperatura do motor (°C)</dt><dd>—</dd></div><div><dt>Programas adaptativos A1/A2/A3</dt><dd>—</dd></div></dl></section>
+</div>
+<div id="ace" role="tabpanel" aria-labelledby="tab-ace" tabindex="0" hidden><h2 class="diagnostic-title">ACE</h2><section class="diagnostic-group"><h3>Controlo de inclinação · Lucas ACE</h3><p class="fault-status">Disponível apenas em veículos equipados com ACE.</p><dl><div><dt>Pressão hidráulica medida (bar)</dt><dd>—</dd></div><div><dt>Pressão residual (bar)</dt><dd>—</dd></div><div><dt>Pressão calculada (bar)</dt><dd>—</dd></div><div><dt>Corrente da válvula direcional 1 (A)</dt><dd>—</dd></div><div><dt>Corrente da válvula direcional 2 (A)</dt><dd>—</dd></div><div><dt>Corrente da válvula de pressão (A)</dt><dd>—</dd></div><div><dt>Acelerómetro lateral superior (g)</dt><dd>—</dd></div><div><dt>Acelerómetro lateral inferior (g)</dt><dd>—</dd></div><div><dt>Alimentação (V)</dt><dd>—</dd></div><div><dt>Relé principal</dt><dd>—</dd></div><div><dt>Luz ACE</dt><dd>—</dd></div></dl></section>
+</div>
+<div id="body" role="tabpanel" aria-labelledby="tab-body" tabindex="0" hidden><h2 class="diagnostic-title">Carroçaria e airbags</h2><section class="diagnostic-group"><h3>Carroçaria · Valeo BCU</h3><p class="fault-status">Os estados individuais dependem do equipamento e da versão da BCU.</p><dl><div><dt>Porta dianteira esquerda</dt><dd>—</dd></div><div><dt>Porta dianteira direita</dt><dd>—</dd></div><div><dt>Porta traseira esquerda</dt><dd>—</dd></div><div><dt>Porta traseira direita</dt><dd>—</dd></div><div><dt>Porta da mala</dt><dd>—</dd></div><div><dt>Capô</dt><dd>—</dd></div><div><dt>Fecho centralizado</dt><dd>—</dd></div><div><dt>Iluminação</dt><dd>—</dd></div><div><dt>Limpa-vidros</dt><dd>—</dd></div></dl></section>
+<section class="diagnostic-group"><h3>Airbags · SRS</h3><dl><div><dt>Identificação do módulo</dt><dd>—</dd></div><div><dt>Configuração do módulo</dt><dd>—</dd></div></dl></section>
+</div>
+<div id="journey" role="tabpanel" aria-labelledby="tab-journey" tabindex="0" hidden><div class="section-title"><h2>Viagem</h2><span data-source="motor">Telemetria indisponível</span></div>
+<div class="toolbar"><button id="trip-toggle" class="secondary" disabled>Iniciar viagem</button><span id="trip-status"></span></div>
+<div class="metrics">
+<article><h3>Distância</h3><div class="reading"><output id="trip_km">—</output> <span>km</span></div></article>
+<article><h3>Gasóleo estimado</h3><div class="reading"><output id="trip_liters">—</output> <span>L</span></div></article>
+<article><h3>Tempo registado</h3><div class="reading"><output id="trip_minutes">—</output> <span>min</span></div></article>
+<article><h3>Tempo ao ralenti</h3><div class="reading"><output id="idle_minutes">—</output> <span>min</span></div></article>
+<article><h3>Velocidade média</h3><div class="reading"><output id="trip_speed">—</output> <span>km/h</span></div></article>
+<article><h3>Consumo médio estimado</h3><div class="reading"><output data-reading="trip_l100">—</output> <span>L/100 km</span></div></article>
+</div>
+<section class="diagnostic-group">
+<h3>Histórico de manutenção</h3>
+<form id="note-form"><label>Nota sobre sintoma, medição ou reparação
+<textarea name="note" maxlength="500" required rows="2"></textarea></label>
+<button>Guardar nota</button></form>
+<p id="note-result" role="status"></p>
+</section>
+<section class="diagnostic-group"><h3>Leituras cuja origem ainda está por confirmar</h3><p class="fault-status">Algumas leituras poderão exigir instrumentação adicional.</p><dl><div><dt>Nível do depósito</dt><dd>—</dd></div><div><dt>Autonomia estimada</dt><dd>—</dd></div><div><dt>Pressão do óleo do motor</dt><dd>—</dd></div><div><dt>Temperatura do óleo do motor</dt><dd>—</dd></div><div><dt>Temperatura do óleo da caixa automática</dt><dd>—</dd></div><div><dt>Pressão do gasóleo</dt><dd>—</dd></div><div><dt>Temperatura dos gases de escape (EGT)</dt><dd>—</dd></div></dl></section>
+</div>
+<div id="alerts" role="tabpanel" aria-labelledby="tab-alarms" tabindex="0" hidden>
+  <section aria-labelledby="warnings" class="warnings">
+    <div class="section-title"><h2 id="warnings">Alarmes</h2><span id="alarm-source">Sem leituras</span></div>
+    <ul id="alarms"></ul>
+    <section class="diagnostic-group">
+      <h3>Falhas do motor Td5</h3>
+      <div class="toolbar">
+        <label>Fase da leitura <select id="engine-fault-phase">
+          <option>Leitura livre</option>
+          <option>Ignição ligada, antes do arranque</option>
+          <option>Ao ralenti, após o arranque</option>
+        </select></label>
+        <button id="engine-fault-read">Ler falhas do motor</button>
+        <button id="engine-fault-export" class="secondary" disabled>Exportar relatório</button>
+      </div>
+      <p id="engine-fault-status" role="status">Sem leitura.</p>
+      <ul id="engine-fault-codes"></ul>
+      <details id="engine-fault-details" hidden><summary>Trama recebida</summary><pre id="engine-fault-frame"></pre></details>
+      <details>
+        <summary>Histórico das leituras do motor</summary>
+        <p>Para comparar o arranque, lê primeiro com a ignição ligada e o motor desligado. Depois, arranca e repete ao ralenti.</p>
+        <ol id="engine-fault-history"></ol>
+      </details>
+    </section>
+<section class="diagnostic-group"><h3>Códigos de avaria por centralina</h3><p class="fault-status">Leitura direta disponível para o motor Td5.</p><dl><div><dt>Motor · códigos</dt><dd id="engine-fault-summary">—</dd></div><div><dt>SLABS · código, descrição, atual/intermitente e ocorrências</dt><dd>—</dd></div><div><dt>Caixa automática · código e descrição</dt><dd>—</dd></div><div><dt>ACE · código e descrição</dt><dd>—</dd></div><div><dt>SRS · código e descrição</dt><dd>—</dd></div></dl></section>
+
+  </section>
+</div>
+<div id="diagnostic" role="tabpanel" aria-labelledby="tab-diagnostic" tabindex="0" hidden>
+  <section aria-labelledby="diag-title">
+    <div class="section-title"><h2 id="diag-title">Diagnóstico USB</h2><span>Motor Td5</span></div>
+    <button id="engine-id-read">Ler VIN e mapa</button>
+    <button id="diag-probe">Testar ligação ao motor</button>
+    <button id="usb-monitor">Iniciar monitorização</button>
+    <button id="usb-read">Ler temperatura do motor</button>
+    <button id="usb-save" class="secondary" disabled>Guardar leitura no CSV</button>
+    <p id="usb-sample-status" role="status"></p>
+    <button id="diag-export" class="secondary" disabled>Guardar relatório</button>
+    <section class="diagnostic-group">
+      <h3>Resultado e identificação</h3>
+      <dl>
+        <div><dt>Resultado</dt><dd id="diag-result">Sem teste</dd></div>
+        <div><dt>Interface testada</dt><dd id="diag-url">—</dd></div>
+        <div><dt>Último teste</dt><dd id="diag-time">—</dd></div>
+        <div><dt>Bytes de identificação da sessão</dt><dd id="diag-keywords">—</dd></div>
+        <div><dt>VIN reportado pela ECU do motor</dt><dd id="engine-vin">—</dd></div>
+        <div><dt>Mapa atual</dt><dd id="engine-map">—</dd></div>
+        <div><dt>Variante de combustível</dt><dd id="engine-fuel-variant">—</dd></div>
+        <div><dt>Homologação</dt><dd id="engine-homologation">—</dd></div>
+        <div><dt>Referência e versão da centralina</dt><dd id="engine-part">—</dd></div>
+        <div><dt>Data de fabrico ou programação · por confirmar</dt><dd id="engine-build-date">—</dd></div>
+        <div><dt>Configuração e variante da centralina</dt><dd>Leitura indisponível</dd></div>
+        <div><dt>Falhas do SLABS</dt><dd id="slabs-fault-summary">—</dd></div>
+        <div><dt>VIN guardado no SLABS</dt><dd id="slabs-vin">—</dd></div>
+        <div><dt>Software do SLABS</dt><dd id="slabs-software">—</dd></div>
+      </dl>
+    </section>
+    <section class="diagnostic-group">
+      <h3>Configuração das centralinas</h3>
+      <dl>
+        <div><dt>Motor Td5 · identificação e configuração</dt><dd>Leitura indisponível</dd></div>
+        <div><dt>SLABS · altura esquerda/direita, modo de transporte, pneumática/molas</dt><dd>Leitura por validar · escrita indisponível</dd></div>
+        <div><dt>BCU · fecho em andamento, abertura seletiva, avisos de fecho e chave</dt><dd>Leitura por validar · escrita indisponível</dd></div>
+        <div><dt>Última leitura de configuração</dt><dd>Sem leitura</dd></div>
+        <div><dt>Memória de falhas · exportar e apagar</dt><dd>Leitura e ações indisponíveis</dd></div>
+      </dl>
+    </section>
+    <details id="usb-details" hidden><summary>Tramas do teste USB</summary><pre id="trace"></pre></details>
+  </section>
+  <section class="diagnostic-group">
+    <h3>Descodificar trama de temperatura gravada</h3>
+    <form id="decode-form">
+      <label>Trama hexadecimal <input name="frame" class="diagnostic-input" maxlength="500" required></label>
+      <button>Descodificar</button>
+    </form>
+    <p id="decode-result" role="status"></p>
+  </section>
+</div>
+<div id="configuration" role="tabpanel" aria-labelledby="tab-config" tabindex="0" hidden>
+  <section class="diagnostic-group">
+    <h2>Configuração da ligação</h2>
+    <form id="config-form">
+      <label>URL do cabo FTDI <input name="usb_url" id="usb-url" class="diagnostic-input" maxlength="200" required></label>
+      <fieldset><legend>Perfil do Discovery</legend>
+        <label>Ano <input name="year" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"></label>
+        <label>Caixa <select name="gearbox"><option value="unknown">Por indicar</option><option value="manual">Manual</option><option value="automatic">Automática</option></select></label>
+        <label>SLS <select name="sls"><option value="unknown">Por indicar</option><option value="yes">Equipado</option><option value="no">Sem SLS</option></select></label>
+        <label>ACE <select name="ace"><option value="unknown">Por indicar</option><option value="yes">Equipado</option><option value="no">Sem ACE</option></select></label>
+        <label>Falhas do motor esperadas <input name="expected_faults" maxlength="300" placeholder="Por exemplo 01-7 05-7"></label>
+      </fieldset>
+      <fieldset><legend>Painel</legend>
+        <label>Tema <select name="theme"><option value="night">Noite</option><option value="day">Dia</option></select></label>
+        <label>Temperatura <select name="temperature"><option value="C">°C</option><option value="F">°F</option></select></label>
+        <label>Pressão <select name="pressure"><option value="bar">bar</option><option value="kPa">kPa</option></select></label>
+        <label>Gráfico inicial <select name="chart"><option value="coolant">Refrigeração</option><option value="rpm">Rotação</option><option value="battery">Bateria</option><option value="boost">Turbo</option></select></label>
+        <div id="card-options" class="check-grid"></div>
+      </fieldset>
+      <fieldset><legend>Alertas da app</legend>
+        <label>Temperatura máxima (°C) <input type="number" step="any" name="coolant_max" placeholder="Desativado"></label>
+        <label>Tensão mínima (V) <input type="number" step="any" name="battery_min" placeholder="Desativado"></label>
+        <label>Turbo máximo (bar) <input type="number" step="any" name="boost_max" placeholder="Desativado"></label>
+        <label>Duração mínima (s) <input type="number" min="0" max="300" step="1" name="alert_seconds" required value="3"></label>
+      </fieldset>
+      <fieldset><legend>Parâmetros a gravar no CSV</legend>
+        <label>Gravar ao iniciar a monitorização <select name="auto_record"><option value="yes">Sim</option><option value="no">Não</option></select></label>
+        <div id="log-options" class="check-grid"></div></fieldset>
+      <button id="config-save">Guardar configuração</button>
+    </form>
+    <p class="fault-status">Para listar os cabos no computador, corre <code>python td5.py --scan-usb</code>. A configuração é guardada neste computador.</p>
+    <p id="config-saved" role="status"></p>
+  </section>
+</div>
+<div id="ecu-settings" role="tabpanel" aria-labelledby="tab-ecu" tabindex="0" hidden>
+  <div class="section-title"><h2>Configuração por centralina</h2><span>Rascunhos locais</span></div>
+  <p class="fault-status">Os valores propostos ficam neste computador. A aplicação ao veículo está indisponível.</p>
+  <div class="toolbar">
+    <label>Centralina <select id="ecu-module" disabled></select></label>
+    <button class="secondary" id="ecu-export" disabled>Exportar rascunhos</button>
+  </div>
+  <div id="ecu-editor"></div>
+  <p id="ecu-message" role="status"></p>
+</div>
+<div id="maps" role="tabpanel" aria-labelledby="tab-maps" tabindex="0" hidden>
+  <section class="diagnostic-group">
+    <h2>Comparar mapas Td5</h2>
+    <p class="fault-status">Usa uma referência de fábrica com a mesma variante e formato. Os ficheiros são lidos no navegador.</p>
+    <form id="map-files">
+      <label>Referência de fábrica <input type="file" name="original" accept=".map,.bin" required></label>
+      <label>Mapa encontrado na ECU <input type="file" name="candidate" accept=".map,.bin" required></label>
+      <button id="map-compare">Comparar ficheiros</button>
+      <button type="button" class="secondary" id="map-export" disabled>Guardar relatório</button>
+    </form>
+    <p id="map-status" role="status"></p>
+  </section>
+  <section class="diagnostic-group" id="map-results" hidden>
+    <h3>Identificação dos ficheiros e diferenças</h3>
+    <dl id="map-metadata"></dl>
+    <div class="map-table">
+      <table><thead><tr><th>Primeiro byte</th><th>Último byte</th><th>Bytes</th><th>Zona</th></tr></thead><tbody id="map-ranges"></tbody></table>
+    </div>
+  </section>
+  <section class="diagnostic-group">
+    <h3>Leitura através da ficha OBD</h3>
+    <p class="fault-status">Para já, exporta o mapa com uma ferramenta de diagnóstico compatível com a ECU NNN e importa o ficheiro nesta página. A leitura direta pelo Gutol continua indisponível.</p>
+  </section>
+</div>
+</main>
+</body>
+</html>
