@@ -3,8 +3,8 @@
 Every number here is invented. A simulation shows how the program reacts. It says
 nothing about how fast, or whether, a real car moves.
 """
-from td5_slabs import (DOORS, HEIGHTS, LOWER_LEFT, LOWER_RIGHT, RAISE_LEFT, RAISE_RIGHT, START,
-                       STOP, WHEEL_SPEEDS, read_request)
+from td5_slabs import (CURRENT_FAULTS, DOORS, HEIGHTS, LOWER_LEFT, LOWER_RIGHT, LOGGED_FAULTS,
+                       RAISE_LEFT, RAISE_RIGHT, START, STOP, WHEEL_SPEEDS, read_request)
 
 ROUTINES = {RAISE_LEFT: ("left", 1.2), RAISE_RIGHT: ("right", 1.2),
             LOWER_LEFT: ("left", -2.0), LOWER_RIGHT: ("right", -2.0)}
@@ -22,10 +22,11 @@ class SimulatedCar:
     leak: counts lost each second on the left side.
     """
 
-    def __init__(self, left=130.0, right=132.0, *, stuck=None, leak=0.0):
+    def __init__(self, left=130.0, right=132.0, *, stuck=None, leak=0.0, logged=()):
         self.height = {"left": float(left), "right": float(right)}
         self.stuck, self.leak = stuck, leak
         self.door_open, self.wheel_speeds = False, (124, 124, 124, 124)
+        self.logged, self.current = set(logged), set()  # faults, as (byte, bit)
         self.gain = 1.0  # Negative makes the car move against the command.
         self.silent = set()  # Requests that get no answer.
         self.sent, self.now = [], 0.0
@@ -77,6 +78,13 @@ class SimulatedCar:
             return framed(0xC1, 0x57, 0x8F)
         if request == STOP:
             return framed(0xC2)
+        if request == bytes.fromhex("03 14 FF FF 15"):
+            self.logged = set(self.current)
+            return framed(0x54)
+        for lid, faults in ((LOGGED_FAULTS, self.logged), (CURRENT_FAULTS, self.current)):
+            if request == read_request(lid):
+                return framed(0x61, lid, *(sum(1 << bit for byte, bit in faults if byte == index)
+                                           for index in range(16)))
         if request == read_request(HEIGHTS):
             left, right = self.stuck or self.height.values()
             return framed(0x61, HEIGHTS, *(max(0, min(255, round(value))) for value in (left, right)),

@@ -1,7 +1,7 @@
 """Erase the engine fault memory of the Td5 ECU over the USB K-line cable.
 
-This is the only command in the project that changes something in the ECU. The dashboard
-never calls it. Run it with the ignition on and the engine stopped:
+Only this command and td5_clear_slabs_faults.py erase fault memories. The dashboard never
+calls them. Run it with the ignition on and the engine stopped:
 
     python3 td5_clear_faults.py --yes
 """

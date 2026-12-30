@@ -9,7 +9,6 @@ const formats = {
   trip_minutes: 2, idle_minutes: 2, trip_speed: 1
 };
 const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
-let currentTrends = {};
 let lastDiagnostic = {};
 let engineFaultReport = null;
 let slabsReport = null;
@@ -288,10 +287,8 @@ function applyPreferences(state) {
     chartDefault = prefs.chart;
     el("trend-field").value = chartDefault;
   }
-  const coolant = el("coolant").closest("article");
-  coolant.querySelector("h3").hidden = coolant.querySelector(".reading").hidden = !prefs.cards.includes("coolant");
-  for (const key of panelCards.slice(1)) el(key).closest("article").hidden = !prefs.cards.includes(key);
-  el("overview").classList.toggle("chart-only", !prefs.cards.some(key => key !== "coolant"));
+  for (const key of panelCards) el(key).closest("article").hidden = !prefs.cards.includes(key);
+  el("overview").classList.toggle("one-column", !prefs.cards.includes("coolant") || prefs.cards.length < 2);
   for (const [id, hide] of [
     ["tab-gearbox", prefs.gearbox === "manual"], ["tab-sls", prefs.sls === "no"],
     ["tab-ace", prefs.ace === "no"],
@@ -344,32 +341,6 @@ for (const tab of tabs) {
 let online = false;
 let refreshing = false;
 
-function trend(values) {
-  const canvas = el("trend");
-  const ctx = canvas.getContext("2d");
-  const {width, height} = canvas;
-  ctx.clearRect(0, 0, width, height);
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = "#354137";
-  ctx.beginPath();
-  ctx.moveTo(0, height / 2);
-  ctx.lineTo(width, height / 2);
-  ctx.stroke();
-  if (values.length < 2) return;
-  const low = Math.min(...values) - 1;
-  const range = Math.max(...values) - low + 1;
-  ctx.beginPath();
-  values.forEach((value, index) => {
-    const x = index * width / (values.length - 1);
-    const y = height - height * (value - low) / range;
-    if (index === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  });
-  ctx.strokeStyle = "#cced83";
-  ctx.lineWidth = 3;
-  ctx.stroke();
-}
-
 const injectorColors = ["#cced83", "#81d4fa", "#ffb86b", "#f4a3d9", "#c6b3ff"];
 
 function injectorTrend(samples) {
@@ -409,78 +380,6 @@ el("injector-legend").replaceChildren(...injectorColors.map((color, index) => {
   label.textContent = `● Cilindro ${index + 1}`;
   return label;
 }));
-
-function scatter(canvas, xValues, yValues) {
-  const ctx = canvas.getContext("2d");
-  const {width, height} = canvas;
-  ctx.clearRect(0, 0, width, height);
-  ctx.strokeStyle = "#566658";
-  ctx.strokeRect(4, 4, width - 8, height - 8);
-  if (!xValues.length || xValues.length !== yValues.length) return;
-  const xMin = Math.min(...xValues);
-  const yMin = Math.min(...yValues);
-  const xRange = Math.max(1, Math.max(...xValues) - xMin);
-  const yRange = Math.max(0.01, Math.max(...yValues) - yMin);
-  ctx.fillStyle = "#cced83";
-  xValues.forEach((value, index) => {
-    const x = 8 + (width - 16) * (value - xMin) / xRange;
-    const y = height - 8 - (height - 16) * (yValues[index] - yMin) / yRange;
-    ctx.fillRect(x - 2, y - 2, 4, 4);
-  });
-}
-
-// The browser only allows sound after a click on the page, so the first click unlocks it.
-let audio = null;
-let mutedAlerts = [];
-let soundedAlerts = [];
-let lastBeep = 0;
-
-function unlockAudio() {
-  audio ??= new AudioContext();
-  return audio.resume();
-}
-document.addEventListener("click", unlockAudio);
-
-function beep() {
-  if (audio?.state !== "running") return false;
-  for (const start of [0, 0.25, 0.5]) {
-    const tone = audio.createOscillator();
-    const volume = audio.createGain();
-    tone.type = "square";
-    tone.frequency.value = 880;
-    volume.gain.value = 0.2;
-    tone.connect(volume).connect(audio.destination);
-    tone.start(audio.currentTime + start);
-    tone.stop(audio.currentTime + start + 0.15);
-  }
-  return true;
-}
-
-function renderAlerts(state) {
-  const alerts = state.app_alerts ?? [];
-  mutedAlerts = mutedAlerts.filter(alert => alerts.includes(alert));
-  soundedAlerts = soundedAlerts.filter(alert => alerts.includes(alert));
-  const audible = alerts.filter(alert => !mutedAlerts.includes(alert));
-  const fresh = audible.some(alert => !soundedAlerts.includes(alert));
-  // Alerts repeat every 5 s. Without a connection they sound once, so a parked car stays quiet.
-  const repeat = audible.length && !state.reconnecting && Date.now() - lastBeep >= 5000;
-  const wanted = state.preferences?.alert_sound !== "no";
-  if (wanted && (fresh || repeat) && beep()) {
-    lastBeep = Date.now();
-    soundedAlerts = alerts;
-  }
-  el("alert-banner").hidden = !alerts.length;
-  const blocked = wanted && audible.length && audio?.state !== "running";
-  const text = alerts.map(alert => alert.replace("Alerta da app · ", "")).join(" · ")
-    + (blocked ? " · Clica na página para ativar o som" : "");
-  // Screen readers announce every change of an alert, so leave an unchanged text alone.
-  if (el("alert-text").textContent !== text) el("alert-text").textContent = text;
-  el("alert-mute").hidden = !wanted || !audible.length;
-  el("alert-mute").onclick = () => {
-    mutedAlerts = alerts;
-    el("alert-mute").hidden = true;
-  };
-}
 
 function render(state) {
   online = true;
@@ -621,7 +520,7 @@ function render(state) {
   const slabsFaultSummary = slabs
     ? `${faultCount(slabs.current_faults)} atuais · ${faultCount(slabs.logged_faults)} registadas` : null;
   el("slabs-fault-status").textContent = slabsFaultSummary ? `Leitura USB · ${slabsFaultSummary}` : "Sem leitura USB.";
-  el("slabs-fault-summary").textContent = slabsFaultSummary ?? "—";
+  for (const id of ["slabs-fault-summary", "alarms-slabs-summary"]) el(id).textContent = slabsFaultSummary ?? "—";
   el("slabs-fault-list").replaceChildren(...[["Atual", slabs?.current_faults], ["Registada", slabs?.logged_faults]]
     .flatMap(([kind, block]) => (block?.faults ?? []).map(fault => {
       const item = document.createElement("li");
@@ -705,29 +604,9 @@ function render(state) {
   alarmSummary.textContent = alarmCount
     ? `${demo ? "Simulação" : state.monitoring ? "Alertas disponíveis" : "Último registo manual"} · ${state.alarms.join(" · ")}`
     : demo || manual || state.monitoring ? "Sem alarmes nas leituras disponíveis." : "Estado do veículo desconhecido.";
-  currentTrends = demo ? (state.trends ?? {coolant: state.history}) : (state.live_trends ?? {});
-  updateTrend();
-  scatter(el("maf-rpm"), currentTrends.rpm ?? [], currentTrends.maf ?? []);
   injectorTrend(demo ? [] : state.injector_history ?? []);
-  el("boost-rpm").nextElementSibling.firstElementChild.textContent = `${currentPrefs.pressure ?? "bar"} ↑`;
-  scatter(el("boost-rpm"), currentTrends.rpm ?? [],
-          (currentTrends.boost ?? []).map(value => displayedValue("boost", value)));
   document.dispatchEvent(new CustomEvent("td5-state", {detail: state}));
 }
-
-function updateTrend() {
-  const selector = el("trend-field");
-  el("trend").setAttribute("aria-label", selector.selectedOptions[0].textContent);
-  const options = {coolant: `Refrigeração (°${currentPrefs.temperature ?? "C"})`,
-                   boost: `Turbo (${currentPrefs.pressure ?? "bar"})`};
-  for (const option of selector.options) {
-    if (options[option.value]) option.textContent = options[option.value];
-  }
-  el("trend").setAttribute("aria-label", selector.selectedOptions[0].textContent);
-  trend((currentTrends[selector.value] ?? []).map(value => displayedValue(selector.value, value)));
-}
-
-el("trend-field").addEventListener("change", updateTrend);
 
 function showError(error) {
   el("error").textContent = error;

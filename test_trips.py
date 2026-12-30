@@ -147,6 +147,12 @@ class TripHistoryTests(StoreCase):
         self.assertEqual(len(lines), 2)
         self.assertTrue(lines[0].startswith("inicio_utc,fim_utc,km"))
         self.assertIn(",90.0,", lines[1])
+        self.assertTrue(lines[1].endswith(",,"))
+
+    def test_csv_export_keeps_the_estimate_beside_the_corrected_fuel(self):
+        self.drive(3600)
+        line = self.store.export({"factor": 1.1}).decode().splitlines()[1].split(",")
+        self.assertEqual((line[7], line[-2]), ("9.0", "9.9"))
 
 
 class OdometerTests(StoreCase):

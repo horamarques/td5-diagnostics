@@ -44,6 +44,19 @@ def average_speed(km, seconds):
     return round(3600 * km / seconds, 1) if km is not None and seconds else None
 
 
+def share(points, field, start, end):
+    """The part of a trip total that belongs between two moments, taken from its saved points."""
+    inside = total = 0
+    known = [(point["at"], point[field]) for point in points if point[field] is not None]
+    for (before, first), (after, second) in zip(known, known[1:]):
+        elapsed = after - before
+        if 0 < elapsed <= MAX_STEP:
+            area = (first + second) / 2
+            total += area * elapsed
+            inside += area * max(0, min(after, end) - max(before, start))
+    return inside / total if total else 0
+
+
 class TripStore:
     """Not thread safe: the dashboard calls it while holding its own lock."""
 
@@ -227,23 +240,47 @@ class TripStore:
         return [{"minute": round((row["at"] - rows[0]["at"]) / 60, 2), "speed": row["speed"],
                  "fuel_lph": row["fuel_lph"], "coolant": row["coolant"]} for row in rows]
 
-    def export(self):
+    def tracked(self, start, end):
+        """Kilometres and estimated litres recorded between two moments, also inside a trip."""
+        if not self.path.is_file():
+            return 0, 0
+        self.flush()
+
+        def work(db):
+            trips = db.execute("SELECT * FROM trips WHERE last_at > ? AND started_at < ?", (start, end)).fetchall()
+            return [(trip, [] if start <= trip["started_at"] and trip["last_at"] <= end else db.execute(
+                "SELECT at, speed, fuel_lph FROM points WHERE trip_id = ? ORDER BY at", (trip["id"],)).fetchall())
+                for trip in trips]
+
+        km = liters = 0
+        for trip, points in self._run(work):
+            whole = start <= trip["started_at"] and trip["last_at"] <= end
+            km += (trip["km"] or 0) * (1 if whole else share(points, "speed", start, end))
+            liters += (trip["liters"] or 0) * (1 if whole else share(points, "fuel_lph", start, end))
+        return km, liters
+
+    def export(self, correction=None):
         def stamp(value):
             return datetime.fromtimestamp(value, timezone.utc).isoformat(timespec="seconds")
 
         def rounded(value, digits):
             return "" if value is None else round(value, digits)
 
+        def corrected(value):
+            return "" if value is None or not correction else round(value * correction["factor"], 2)
+
         buffer = io.StringIO()
         writer = csv.writer(buffer, lineterminator="\n")
         writer.writerow(("inicio_utc", "fim_utc", "km", "minutos", "minutos_ralenti", "velocidade_media",
-                         "velocidade_maxima", "litros_estimados", "l_100km", "minutos_sem_dados", "km_estimados"))
+                         "velocidade_maxima", "litros_estimados", "l_100km", "minutos_sem_dados", "km_estimados",
+                         "litros_corrigidos", "l_100km_corrigido"))
         for trip in self.trips():
             writer.writerow((stamp(trip["started_at"]), stamp(trip["last_at"]), rounded(trip["km"], 2),
                              rounded(trip["seconds"] / 60, 1), rounded(trip["idle_seconds"] / 60, 1),
                              rounded(trip["average_speed"], 1), rounded(trip["max_speed"], 0),
                              rounded(trip["liters"], 2), rounded(trip["l100"], 2),
-                             rounded(trip["missing_seconds"] / 60, 1), rounded(trip["estimated_km"], 2)))
+                             rounded(trip["missing_seconds"] / 60, 1), rounded(trip["estimated_km"], 2),
+                             corrected(trip["liters"]), corrected(trip["l100"])))
         return buffer.getvalue().encode()
 
     def odometer(self):
@@ -253,13 +290,16 @@ class TripStore:
                 "set_at": self.reading["set_at"], "added": round(self.reading["added"], 1),
                 "difference": self.reading["difference"]}
 
-    def set_odometer(self, km, now):
-        """Take the value shown on the dashboard of the car as the new total."""
+    def set_odometer(self, km, now, added=0):
+        """Take the value shown on the dashboard of the car as the new total.
+
+        added is the distance already driven since the value was read.
+        """
         if type(km) not in (int, float) or not isfinite(km) or not 0 <= km < MAX_ODOMETER_KM:
             raise ValueError("Introduz os quilómetros mostrados no quadrante, entre 0 e 999 999.")
         total = self.odometer()
-        reading = {"set_at": now, "km": km, "added": 0,
-                   "difference": round(km - total["km"], 1) if total else None}
+        reading = {"set_at": now, "km": km, "added": added,
+                   "difference": round(km + added - total["km"], 1) if total else None}
         reading["id"] = self._run(lambda db: db.execute(
             "INSERT INTO odometer (set_at, km, added, difference) VALUES (:set_at, :km, :added, :difference)",
             reading).lastrowid)

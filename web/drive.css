@@ -1,0 +1,21 @@
+/* Driving view, sized for a small touchscreen such as 800 x 480. */
+body{max-width:none;height:100dvh;padding:10px 14px;display:flex;flex-direction:column;gap:8px}
+#alert-banner{margin:-10px -14px 0;padding:8px 14px;font-size:18px}
+.drive-top{display:flex;align-items:center;gap:10px}
+.drive-top p{flex:1;min-width:0;color:var(--muted);font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drive-top button,.drive-top a{min-height:48px;padding:0 18px;font-size:16px;display:flex;align-items:center;white-space:nowrap}
+.drive-grid{flex:1;min-height:0;display:grid;grid-template:repeat(3,minmax(0,1fr))/1.3fr 1fr;gap:8px}
+.drive-grid article{display:flex;flex-direction:column;justify-content:center;min-width:0;padding:6px 16px}
+.drive-grid h1,.drive-grid h2{color:var(--muted);font-size:15px;font-weight:normal;letter-spacing:0;line-height:1.2}
+.drive-grid p{white-space:nowrap;font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.drive-grid article{container-type:size}
+.drive-grid output{font-size:min(58cqh,24cqw);line-height:1.05}
+.drive-grid span{color:var(--muted);font-size:18px}
+.drive-speed{grid-row:1/-1}
+.drive-speed output{font-size:min(68cqh,42cqw);line-height:1}
+article.over{border:3px solid #ff6b5e}
+article.over output{color:var(--amber)}
+:root[data-theme="day"] article.over{border-color:#b3261e}
+#drive-trip{font-size:18px;font-variant-numeric:tabular-nums}
+#drive-reminder{color:var(--amber);font-size:16px}
+@media(orientation:portrait){.drive-grid{grid-template:1.6fr repeat(3,minmax(0,1fr))/1fr}.drive-speed{grid-row:auto}}

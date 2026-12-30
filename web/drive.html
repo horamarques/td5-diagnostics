@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Discovery II · Condução</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/drive.css">
+<script src="/alerts.js" defer></script>
+<script src="/drive.js" defer></script>
+</head>
+<body>
+<div id="alert-banner" hidden>
+  <p id="alert-text" role="alert"></p>
+  <button id="alert-mute" class="secondary">Silenciar</button>
+</div>
+<div class="drive-top">
+  <p id="drive-status" role="status">A ligar…</p>
+  <button id="drive-monitor" disabled>Iniciar monitorização</button>
+  <a href="/">Painel</a>
+</div>
+<main class="drive-grid">
+  <article class="drive-speed"><h1>Velocidade</h1><p><output data-drive="speed">—</output> <span>km/h</span></p></article>
+  <article id="drive-coolant"><h2>Refrigeração</h2><p><output data-drive="coolant">—</output> <span data-unit="temperature">°C</span></p></article>
+  <article id="drive-boost"><h2>Turbo</h2><p><output data-drive="boost">—</output> <span data-unit="pressure">bar</span></p></article>
+  <article><h2 id="drive-fuel-name">Consumo</h2><p><output id="drive-fuel">—</output> <span id="drive-fuel-unit">L/100 km</span></p></article>
+</main>
+<p id="drive-trip"></p>
+<p id="drive-reminder" hidden></p>
+</body>
+</html>

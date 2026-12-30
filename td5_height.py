@@ -257,6 +257,10 @@ def safety_problem(port, report, **timing) -> str | None:
         return "no_reading"
     if decode_doors(doors)["open"]:
         return "door_open"
+    return wheel_problem(port, report, **timing)
+
+
+def wheel_problem(port, report, **timing) -> str | None:
     speeds = read_block(port, WHEEL_SPEEDS, report, **timing)
     if speeds is None or len(speeds) < 8:
         return "no_reading"

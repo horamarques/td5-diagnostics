@@ -55,6 +55,8 @@ Os factos do protocolo vêm da evidência publicada em
   `21 50` tensão dos sensores das rodas a 0,02 V por contagem. A ordem das
   rodas não está confirmada.
 - Identidade, por validar no carro: `1A 8B` versões de software e `1A 8D` VIN.
+- Limpeza das falhas, por validar no carro: `14 FF FF`, resposta `54` cerca de 0,3 s
+  depois. Só em `td5_clear_slabs_faults.py --yes`. Uma falha ainda presente volta.
 
 Os comandos ativos só correm quando pedidos na linha de comandos, nunca pelo
 dashboard: `--compressor-test` (`31 30 28`, cerca de 1 s de compressor) e

@@ -6,8 +6,12 @@
 <title>Discovery II · Diagnóstico</title>
 <link rel="stylesheet" href="/style.css">
 <script src="/heights.js" defer></script>
+<script src="/alerts.js" defer></script>
 <script src="/app.js" defer></script>
+<script src="/chart.js" defer></script>
+<script src="/live.js" defer></script>
 <script src="/trips.js" defer></script>
+<script src="/logbook.js" defer></script>
 <script src="/maps.mjs" type="module"></script>
 </head>
 <body>
@@ -20,6 +24,7 @@
   <button id="usb">Testar ligação USB</button>
   <button id="demo" class="secondary">Iniciar demonstração</button>
   <button id="record" class="secondary" aria-pressed="false">Gravar demonstração</button>
+  <a href="/conducao">Vista de condução</a>
   <a href="/api/log.csv">Descarregar CSV ↓</a>
 </div>
 <div id="alert-banner" hidden>
@@ -52,15 +57,6 @@
       <article class="coolant">
         <h3>Líquido de refrigeração</h3>
         <div class="reading"><output id="coolant">—</output> <span>°C</span></div>
-        <label class="chart-label">Gráfico
-          <select id="trend-field">
-            <option value="coolant">Refrigeração (°C)</option>
-            <option value="rpm">Rotação (rpm)</option>
-            <option value="battery">Bateria (V)</option>
-            <option value="boost">Turbo (bar)</option>
-          </select>
-        </label>
-        <canvas id="trend" width="620" height="100" role="img" aria-label="Histórico recente da refrigeração"></canvas>
       </article>
       <div class="aux">
         <article><h3>Rotação</h3><div class="reading"><output id="rpm">—</output> <span>rpm</span></div></article>
@@ -69,7 +65,28 @@
       </div>
     </div>
   </section>
+  <article class="live-chart">
+    <div class="chart-controls">
+      <label class="chart-label">Gráfico
+        <select id="trend-field">
+          <option value="coolant">Refrigeração</option>
+          <option value="rpm">Rotação</option>
+          <option value="battery">Bateria</option>
+          <option value="boost">Turbo</option>
+          <option value="speed">Velocidade</option>
+          <option value="fuel_lph">Consumo por hora</option>
+        </select>
+      </label>
+      <label class="chart-label">Período
+        <select id="trend-window"><option value="2">2 min</option><option value="5" selected>5 min</option><option value="15">15 min</option></select>
+      </label>
+      <span id="trend-summary"></span>
+    </div>
+    <canvas id="trend" role="img"></canvas>
+    <p id="trend-empty" class="fault-status">O gráfico começa com a monitorização e guarda os últimos 15 minutos.</p>
+  </article>
   <div id="overview-alert" class="summary-line"></div>
+  <div id="service-reminder" class="summary-line active" hidden></div>
 </div>
 <div id="motor" role="tabpanel" aria-labelledby="tab-engine" tabindex="0" hidden>
   <section aria-labelledby="engine-detail">
@@ -112,7 +129,7 @@
     </div>
   </section>
   <section aria-labelledby="fuel-title">
-    <div class="section-title"><h2 id="fuel-title">Consumo estimado</h2></div>
+    <div class="section-title"><h2 id="fuel-title">Consumo estimado</h2><span id="fuel-correction-short"></span></div>
     <div class="metrics fuel-metrics">
       <article><h3>Caudal de combustível</h3><div class="reading"><output id="fuel_lph">—</output> <span>L/h</span></div></article>
       <article><h3>Instantâneo em andamento</h3><div class="reading"><output id="fuel_l100">—</output> <span>L/100 km</span></div></article>
@@ -180,6 +197,14 @@
   <h3>Falhas do SLABS</h3>
   <p class="fault-status" id="slabs-fault-status">Sem leitura USB.</p>
   <ul id="slabs-fault-list"></ul>
+  <details>
+    <summary>Histórico das leituras do SLABS</summary>
+    <p class="fault-status">Cada leitura por USB fica guardada. As falhas aparecem como byte.bit.</p>
+    <ol id="slabs-history"></ol>
+    <p id="slabs-history-empty" class="fault-status">Ainda não há leituras guardadas.</p>
+    <p class="trip-export"><a href="/api/slabs.json">Descarregar histórico ↓</a></p>
+  </details>
+  <p class="fault-status">Este painel não apaga falhas. Na linha de comandos: <code>python3 td5_clear_slabs_faults.py --simulate</code> mostra os passos sem o carro.</p>
   <p class="fault-status">Também podes registar aqui os códigos obtidos com outro equipamento ou numa oficina.</p>
   <form id="sls-fault-form">
     <label>Código <input name="code" maxlength="24" required></label>
@@ -225,7 +250,7 @@
 </section>
 <section class="diagnostic-group">
 <h3>Viagens guardadas</h3>
-<p class="fault-status">Distância e consumo são calculados a partir da velocidade e da injeção lidas na centralina. O consumo ainda não foi comparado com um abastecimento real.</p>
+<p class="fault-status">Distância e consumo são calculados a partir da velocidade e da injeção lidas na centralina. <span id="fuel-correction-note"></span></p>
 <p id="trip-empty" class="fault-status">Ainda não há viagens guardadas. A app guarda-as sozinha durante a monitorização USB.</p>
 <div id="trip-table" class="map-table" hidden>
 <table><thead><tr><th>Início</th><th>Duração</th><th>km</th><th>Média km/h</th><th>Máx. km/h</th><th>Litros est.</th><th>L/100 km</th><th></th></tr></thead><tbody id="trip-rows"></tbody></table>
@@ -239,11 +264,41 @@
 <p class="trip-export"><a href="/api/trips.csv">Descarregar viagens ↓</a></p>
 </section>
 <section class="diagnostic-group">
+<h3>Abastecimentos</h3>
+<p class="fault-status">Dois depósitos cheios seguidos, com a app ligada em pelo menos 80% dos quilómetros, corrigem o consumo mostrado. Regista também os abastecimentos parciais.</p>
+<p id="fuel-correction" class="fault-status"></p>
+<form id="fillup-form">
+<label>Quilómetros no quadrante <input name="km" type="number" min="1" max="999999" step="any" required></label>
+<label>Litros <input name="liters" type="number" min="0.1" max="200" step="any" required></label>
+<label>Data, se não foi agora <input name="at" type="datetime-local"></label>
+<label class="check"><input name="full" type="checkbox" checked> Depósito cheio</label>
+<button>Guardar abastecimento</button></form>
+<p id="fillup-result" role="status"></p>
+<div id="fillup-table" class="map-table" hidden>
+<table><thead><tr><th>Data</th><th>km</th><th>Litros</th><th>L/100 km real</th><th>Estimado</th><th>Comparação</th><th></th></tr></thead><tbody id="fillup-rows"></tbody></table>
+</div>
+<p class="trip-export"><a href="/api/fillups.csv">Descarregar abastecimentos ↓</a></p>
+</section>
+<section class="diagnostic-group">
+<h3>Serviços por quilómetros</h3>
+<p class="fault-status">Indica os intervalos do teu plano de manutenção. A app avisa quando faltarem 500 km, a partir dos quilómetros totais.</p>
+<form id="service-form">
+<label>Serviço <input name="name" maxlength="80" placeholder="Por exemplo óleo e filtro" required></label>
+<label>Intervalo (km) <input name="interval_km" type="number" min="1" max="500000" step="1" required></label>
+<label>Último feito aos (km) <input name="last_km" type="number" min="0" max="999999" step="1" placeholder="Total atual"></label>
+<button>Adicionar serviço</button></form>
+<p id="service-result" role="status"></p>
+<div id="service-table" class="map-table" hidden>
+<table><thead><tr><th>Serviço</th><th>Intervalo</th><th>Último</th><th>Próximo aos</th><th>Faltam</th><th></th></tr></thead><tbody id="service-rows"></tbody></table>
+</div>
+</section>
+<section class="diagnostic-group">
 <h3>Histórico de manutenção</h3>
 <form id="note-form"><label>Nota sobre sintoma, medição ou reparação
 <textarea name="note" maxlength="500" required rows="2"></textarea></label>
 <button>Guardar nota</button></form>
 <p id="note-result" role="status"></p>
+<ul id="note-list"></ul>
 </section>
 <section class="diagnostic-group"><h3>Leituras cuja origem ainda está por confirmar</h3><p class="fault-status">Algumas leituras poderão exigir instrumentação adicional.</p><dl><div><dt>Nível do depósito</dt><dd>—</dd></div><div><dt>Autonomia estimada</dt><dd>—</dd></div><div><dt>Pressão do óleo do motor</dt><dd>—</dd></div><div><dt>Temperatura do óleo do motor</dt><dd>—</dd></div><div><dt>Temperatura do óleo da caixa automática</dt><dd>—</dd></div><div><dt>Pressão do gasóleo</dt><dd>—</dd></div><div><dt>Temperatura dos gases de escape (EGT)</dt><dd>—</dd></div></dl></section>
 </div>
@@ -271,7 +326,7 @@
         <ol id="engine-fault-history"></ol>
       </details>
     </section>
-<section class="diagnostic-group"><h3>Códigos de avaria por centralina</h3><p class="fault-status">Leitura direta disponível para o motor Td5.</p><dl><div><dt>Motor · códigos</dt><dd id="engine-fault-summary">—</dd></div><div><dt>SLABS · código, descrição, atual/intermitente e ocorrências</dt><dd>—</dd></div><div><dt>Caixa automática · código e descrição</dt><dd>—</dd></div><div><dt>ACE · código e descrição</dt><dd>—</dd></div><div><dt>SRS · código e descrição</dt><dd>—</dd></div></dl></section>
+<section class="diagnostic-group"><h3>Códigos de avaria por centralina</h3><p class="fault-status">Leitura direta disponível para o motor Td5 e para o SLABS.</p><dl><div><dt>Motor · códigos</dt><dd id="engine-fault-summary">—</dd></div><div><dt>SLABS · falhas na última leitura</dt><dd id="alarms-slabs-summary">—</dd></div><div><dt>Caixa automática · código e descrição</dt><dd>—</dd></div><div><dt>ACE · código e descrição</dt><dd>—</dd></div><div><dt>SRS · código e descrição</dt><dd>—</dd></div></dl></section>
 
   </section>
 </div>

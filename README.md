@@ -1,7 +1,10 @@
 # Discovery II Td5 diagnostics
 
-A Python 3 project for reading engine data from a Land Rover Discovery II Td5.
-The CLI decodes captured coolant-temperature responses and checks Bluetooth
+A Python 3 project for reading engine and suspension data from a Land Rover
+Discovery II Td5. Live engine reading over a USB KKL cable works on the car. The
+ELM327 Bluetooth adapter tested with this project did not work with the ECU.
+
+Start with the [dashboard](#dashboard-local). The CLI decodes captured coolant-temperature responses and checks Bluetooth
 communication with an ELM adapter. Offline decoding uses the standard library.
 
 ```sh
@@ -45,11 +48,9 @@ serial adapter requires a speed other than the default 38400. BLE connection
 supports the FFF2/FFF1, FFE1, and Nordic UART characteristic layouts.
 
 The connection check sends `ATI`, prints the adapter identification, and
-disconnects. Live ECU communication is pending. The first hardware milestone is a valid
-StartCommunication reply on the Discovery II using the existing ELM327.
-If that adapter cannot exchange Td5 frames, the planned fallback is an FT232RL
-USB KKL cable. The first live measurement will be coolant temperature with
-the vehicle parked and ignition on.
+disconnects. The ELM327 tested on the car could not exchange Td5 frames, so live
+readings use an FT232RL USB KKL cable instead. The Bluetooth commands stay for
+testing other adapters.
 
 [Implementation plan](docs/superpowers/plans/2026-11-23-td5-diagnostics.md)
 
@@ -110,7 +111,7 @@ python -m pip install -r requirements-usb.txt
 The probe generates the wake-up pulse, switches to 10,400 baud, handles cable
 echo, and prints the StartCommunication and StopCommunication frames.
 A successful handshake prints the ECU's keyword bytes. This is the connection
-milestone. Live coolant polling will require the subsequent diagnostic session.
+milestone. The dashboard opens the diagnostic session and reads the live values.
 
 [PyFtdi installation](https://eblot.github.io/pyftdi/installation.html) ·
 [Td5 reference trace](https://github.com/JRogers83/TD5-Dash/blob/main/documentation/TD5-ECU-Confirmed-Protocol.md#12-complete-working-session-trace)
@@ -138,6 +139,12 @@ is still unknown.
 millimetres (`calibrate`) and raises or lowers the rear to a set height (`set`).
 `set` moves the car, needs `--yes` and has only run in simulation so far. Try it
 without the car: `python3 td5_height.py set --mm 480 --simulate normal`.
+
+`python3 td5_clear_slabs_faults.py --yes` erases the SLABS fault memory. It reads
+the faults before and after, saves both readings and stops without erasing when a
+reading fails or a wheel is turning. The request (`14 FF FF`, reply `54`) was
+published from another Discovery 2 and has not been tried on this car. Use
+`--simulate` to see the steps without the cable.
 
 ## Dashboard local
 
@@ -184,14 +191,16 @@ Para apagar a memória de falhas do motor, com a ignição ligada e o motor para
 `python3 td5_clear_faults.py --yes`. O comando lê as falhas, envia o pedido de
 limpeza (`31 DD` com 18 bytes a zero, resposta `02 71 DD 50`, confirmado no
 carro a 23/12/2026), volta a ler e guarda as duas leituras em
-`td5-falhas-limpeza-AAAAMMDD-HHMMSS.json`. É o único comando do projeto que altera
-algo na centralina e o dashboard nunca o envia.
+`td5-falhas-limpeza-AAAAMMDD-HHMMSS.json`. O dashboard nunca envia este pedido nem
+o de limpeza do SLABS.
 
 No separador «Suspensão», «Ler SLABS por USB» abre uma sessão só de leitura com
 o SLABS, com o carro parado e a ignição ligada. Mostra as falhas registadas e
 atuais, a alimentação e as contagens dos sensores de altura, o estado das
 portas, as tensões vistas pelo módulo e os blocos de definições em bruto.
-«Exportar leitura» guarda o resultado em JSON. Só dois bits de falha têm texto
+«Exportar leitura» guarda o resultado em JSON. Cada leitura feita no dashboard fica
+guardada e «Histórico das leituras do SLABS» mostra as falhas que apareceram e as
+que saíram. Só dois bits de falha têm texto
 público. A escala da tensão dos sensores e o significado dos blocos de
 definições estão por confirmar.
 
@@ -206,8 +215,14 @@ O separador «Ar e combustível» inclui MAF, MAP, pressão atmosférica, press�
 turbo, temperatura da admissão e quantidade de injeção. Na demonstração,
 L/h e L/100 km são calculados a partir de dados simulados, com uma densidade de
 gasóleo assumida de 0,835 kg/L. A média inclui o combustível estimado ao
-ralenti e reinicia ao iniciar outra demonstração. A leitura da ECU e a escala
-dos dados de injeção ainda precisam de validação no Discovery.
+ralenti e reinicia ao iniciar outra demonstração. A leitura da ECU funciona no
+carro. O consumo é uma estimativa a partir da injeção e precisa dos
+abastecimentos para ser corrigido.
+
+O gráfico do «Painel» mostra os últimos 2, 5 ou 15 minutos, com eixo de tempo. A
+«Vista de condução», em `/conducao`, mostra velocidade, refrigeração, turbo e
+consumo em tamanho grande para um ecrã pequeno. Um valor com mais de 10 segundos
+passa a «—».
 
 Em «Configuração», guarda o URL FTDI da interface. Por omissão, a configuração
 fica em `td5-registos.config.json`, junto do CSV. Usa `--config` para indicar
@@ -237,6 +252,17 @@ fizeres sem a app faltam no total, por isso acerta-o quando for preciso. Apagar
 uma viagem não altera o total. Tudo fica em `td5-registos.viagens.db`, ao lado
 do CSV e fora do git. Para uma cópia de segurança, copia esse ficheiro com o
 dashboard parado.
+
+Em «Abastecimentos», regista os litros e os quilómetros do quadrante. Entre dois
+depósitos cheios, a app compara o consumo real com o estimado e corrige o consumo
+mostrado. Usa as três comparações mais recentes e só as que têm pelo menos 100 km,
+com 80% a 115% dos quilómetros registados pela app. Um abastecimento também acerta
+os quilómetros totais. O CSV e a base de dados guardam sempre a estimativa
+original, e o CSV das viagens tem as duas.
+
+Em «Serviços por quilómetros», define os teus intervalos. A app avisa no «Painel» e
+na vista de condução quando faltarem 500 km. Abastecimentos, serviços e leituras do
+SLABS ficam no mesmo ficheiro das viagens. Estes limites são escolhas do projeto.
 
 O separador «Centralinas» permite preparar e exportar rascunhos locais para
 motor, SLABS, BCU, quadrante e SRS. Inclui também o inventário de leitura e

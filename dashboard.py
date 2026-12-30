@@ -18,6 +18,7 @@ from threading import Event, Lock, Thread
 import td5_slabs
 from td5 import decode_coolant
 from td5_ecu_config import MODULES, validate_draft
+from td5_logbook import Logbook, corrected
 from td5_height import CALIBRATION_FILE, LiveHeights, watch_heights
 from td5_sls import sensor_supply_status
 from td5_trips import TripStore
@@ -46,7 +47,6 @@ FIELDS = (
     "left_height_mm", "right_height_mm",
     "fault_phase", "fault_frame",
 )
-TREND_FIELDS = ("coolant", "rpm", "battery", "boost", "maf")
 CYLINDER_FIELDS = tuple(f"cylinder_{index}" for index in range(1, 6))
 FAULT_PHASES = ("Leitura livre", "Ignição ligada, antes do arranque", "Ao ralenti, após o arranque")
 DIESEL_KG_PER_L = 0.835
@@ -65,6 +65,10 @@ DEFAULT_PREFS = {
     # unplugged, so that a new fault stands out in the list.
     "expected_faults": "", "auto_record": "yes",
 }
+# Kept for the live charts, which ask for the samples they do not have yet.
+LIVE_SECONDS = 15 * 60
+LIVE_FIELDS = ("coolant", "rpm", "battery", "boost", "speed", "maf", "fuel_lph")
+LIVE_REQUEST = re.compile(r"/api/live(?:\?series=(\w{1,20})&after=(\d{1,15}))?")
 TRIP_POINTS = re.compile(r"/api/trips/(\d{1,9})")
 FAULT_CODE = re.compile(r"\d{2}-[1-8]")
 ALERT_RULES = (
@@ -82,6 +86,12 @@ RECONNECT_DELAYS = (2, 5, 10, 15)
 PID_PROBLEM = re.compile(r"PID ([0-9A-F]{2}): (.*)")
 ASSETS = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
           "/app.js": ("app.js", "text/javascript"),
+          "/conducao": ("drive.html", "text/html"), "/drive.css": ("drive.css", "text/css"),
+          "/drive.js": ("drive.js", "text/javascript"),
+          "/alerts.js": ("alerts.js", "text/javascript"),
+          "/chart.js": ("chart.js", "text/javascript"),
+          "/live.js": ("live.js", "text/javascript"),
+          "/logbook.js": ("logbook.js", "text/javascript"),
           "/heights.js": ("heights.js", "text/javascript"),
           "/trips.js": ("trips.js", "text/javascript"),
           "/maps.mjs": ("maps.mjs", "text/javascript")}
@@ -98,6 +108,7 @@ class Dashboard:
         self.trip_active = False
         # Trips made with the car. The demonstration only uses the counters below.
         self.trips = TripStore(log.with_suffix(".viagens.db"))
+        self.logbook = Logbook(self.trips)
         self.ecu_drafts = {}
         if self.config.is_file():
             data = json.loads(self.config.read_text(encoding="utf-8"))
@@ -115,10 +126,12 @@ class Dashboard:
         self.diagnostic = {}
         self.engine_faults = None
         self.engine_identity = None
-        self.slabs = None
+        self.slabs = self.load_slabs()
         self.heights = LiveHeights(log.with_name(CALIBRATION_FILE))
         self.live_sample = {}
         self.live_history = []
+        self.series = deque()   # (milliseconds, *LIVE_FIELDS), as read from the ECU
+        self.series_id = 0
         self.monitor_stop = None
         self.reconnecting = False
         self.lock = Lock()
@@ -129,6 +142,7 @@ class Dashboard:
         self.detail = []
         self.manual = self.load_manual()
         self.sls_faults = self.load_sls_faults()
+        self.notes = self.load_notes()
         self.engine_fault_history = self.load_engine_fault_history()
         self.history = []
         self.last_tick = -1
@@ -157,6 +171,69 @@ class Dashboard:
             return []
         with self.log.open(encoding="utf-8", newline="") as handle:
             return [row for row in csv.DictReader(handle) if row.get("source") == "slabs_manual"][-50:]
+
+    def load_notes(self):
+        if not self.log.is_file():
+            return []
+        with self.log.open(encoding="utf-8", newline="") as handle:
+            return [{"time": row["time"], "note": row["note"]} for row in csv.DictReader(handle)
+                    if row.get("source") == "note"][-50:]
+
+    def load_slabs(self):
+        """The last saved reading, with its own date, so that closing the app does not lose it."""
+        try:
+            reading = self.logbook.latest_slabs()
+        except (OSError, ValueError) as error:
+            self.trips.error = self.trips.error or str(error)
+            return None
+        if reading:
+            reading.pop("at")
+        return reading
+
+    def new_series(self):
+        self.series.clear()
+        self.series_id = int(time.time() * 1000)
+
+    def add_live(self, values, now):
+        stamp = int(now * 1000)
+        if self.series:
+            stamp = max(stamp, self.series[-1][0] + 1)
+        self.series.append((stamp, *(values.get(field) for field in LIVE_FIELDS)))
+        while stamp - self.series[0][0] > LIVE_SECONDS * 1000:
+            self.series.popleft()
+
+    def live_series(self, series=None, after=0):
+        """Samples newer than after, or all of them when the page followed another series."""
+        with self.lock:
+            if series != str(self.series_id):
+                after = 0
+            correction = None if self.mode == "demo" else self.fuel_correction()
+            samples = [list(row) for row in self.series if row[0] > after]
+            fuel = LIVE_FIELDS.index("fuel_lph") + 1
+            if correction:
+                for row in samples:
+                    if row[fuel] is not None:
+                        row[fuel] = round(row[fuel] * correction["factor"], 4)
+            return {"series": str(self.series_id), "fields": ["time", *LIVE_FIELDS], "samples": samples}
+
+    def fuel_correction(self):
+        try:
+            return self.logbook.correction()
+        except OSError as error:
+            self.trips.error = str(error)
+            return None
+
+    def service_reminders(self):
+        try:
+            return self.logbook.reminders()
+        except OSError as error:
+            self.trips.error = str(error)
+            return []
+
+    def logbook_lists(self):
+        with self.lock:
+            return {"fillups": self.logbook.fillups(), "services": self.logbook.services(),
+                    "slabs": self.logbook.slabs_history(), "notes": self.notes[::-1]}
 
     def probe(self, url, *, read=False):
         try:
@@ -229,12 +306,17 @@ class Dashboard:
         else:
             # The frames already reach the diagnostic trace through self.trace.
             readings = {key: value for key, value in result.items() if key != "frames"}
+            message = "SLABS lido"
             with self.lock:
                 self.slabs = {**readings, "source": "usb",
                               "time": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+                try:
+                    self.logbook.add_slabs(self.slabs, time.time())
+                except OSError as error:
+                    message = f"SLABS lido, mas a leitura não ficou guardada · {error}"
                 if result.get("heights"):
                     self.heights.publish(result["heights"][-1])
-            self.finish_probe("SLABS lido")
+            self.finish_probe(message)
 
     def monitor_heights(self, url):
         def publish(heights):
@@ -298,6 +380,7 @@ class Dashboard:
                 values.update(self.trips.summary())
                 self.live_sample = {"source": "usb", **values,
                                     "time": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+                self.add_live(values, time.time())
                 self.live_history.append(values)
                 del self.live_history[:-60]
                 self.reconnecting = False
@@ -432,6 +515,7 @@ class Dashboard:
                 if name == "monitor_usb":
                     self.monitor_stop = Event()
                     self.live_history.clear()
+                    self.new_series()
                     self.recording = self.preferences["auto_record"] == "yes"
                     self.connection = "A iniciar monitorização USB"
                     self.diagnostic["result"] = self.connection
@@ -480,6 +564,7 @@ class Dashboard:
                 self.trip_seconds = self.idle_seconds = 0
                 self.last_tick = -1
                 self.history.clear()
+                self.new_series()
             elif name == "offline":
                 self.mode = "offline"
                 self.trip_active = False
@@ -510,6 +595,15 @@ class Dashboard:
                 self.trips.set_odometer(data.get("km"), time.time())
             elif name == "delete_trip":
                 self.trips.delete(data.get("id"))
+            elif name == "fillup":
+                now = time.time()
+                self.logbook.add_fillup({**data, "at": now if data.get("at") is None else data["at"]}, now)
+            elif name == "add_service":
+                self.logbook.add_service(data, time.time())
+            elif name == "service_done":
+                self.logbook.service_done(data, time.time())
+            elif name == "delete_record":
+                self.logbook.delete(data.get("kind"), data.get("id"))
             elif name == "save_usb_sample":
                 if not self.live_sample:
                     raise ValueError("Ainda não há uma leitura USB para guardar.")
@@ -521,8 +615,10 @@ class Dashboard:
                 note = note.strip()
                 if note[0] in "=+-@":
                     note = "'" + note
-                self.append({"time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                             "source": "note", "note": note})
+                entry = {"time": datetime.now(timezone.utc).isoformat(timespec="seconds"), "note": note}
+                self.append({"source": "note", **entry})
+                self.notes = [*self.notes, entry][-50:]
+                self.logbook.revision += 1
             elif name == "sls_fault":
                 code = data.get("code")
                 state = data.get("status")
@@ -607,6 +703,7 @@ class Dashboard:
             self.trip_distance += row["speed"] * hours
         self.update_trip(row)
         self.update_alerts(row, tick, previous_tick)
+        self.add_live(row, time.time())
         self.history.append(row)
         del self.history[:-60]
         if self.recording:
@@ -676,6 +773,8 @@ class Dashboard:
                 self.recording = False
                 self.connection = f"Falha ao gravar · {error}"
             row = dict(self.history[-1]) if self.history else {}
+            correction = self.fuel_correction()
+            reminders = self.service_reminders()
             return {"mode": self.mode, "connection": self.connection, "busy": self.busy,
                     "usb_url": self.usb_url, "diagnostic": self.diagnostic.copy(),
                     "engine_faults": self.engine_faults, "engine_identity": self.engine_identity,
@@ -686,24 +785,20 @@ class Dashboard:
                     "trip_id": self.trips.current["id"] if self.trips.current else None,
                     "trip_last_at": self.trips.current["last_at"] if self.trips.current else None,
                     "trip_revision": self.trips.revision, "trip_error": self.trips.error,
-                    "odometer": self.trips.odometer(),
+                    "odometer": self.trips.odometer(), "logbook_revision": self.logbook.revision,
+                    "fuel_correction": correction, "service_reminders": reminders,
                     "log_fields": LOG_FIELDS,
                     "recording": self.recording, "detail": self.detail[:], "row": row,
-                    "live_sample": self.live_sample.copy(),
+                    "live_sample": corrected(self.live_sample, correction),
                     "injector_history": [
                         [sample[field] for field in CYLINDER_FIELDS]
                         for sample in self.live_history
                         if all(sample.get(field) is not None for field in CYLINDER_FIELDS)
                     ],
-                    "live_trends": {field: [sample[field] for sample in self.live_history if field in sample]
-                                    for field in TREND_FIELDS},
                     "monitoring": self.monitor_stop is not None,
                     "reconnecting": self.reconnecting,
                     "app_alerts": self.app_alerts[:] if self.mode == "demo" or self.monitor_stop is not None else [],
                     "monitor_stopping": bool(self.monitor_stop and self.monitor_stop.is_set()),
-                    "history": [sample["coolant"] for sample in self.history],
-                    "trends": {field: [sample[field] for sample in self.history]
-                               for field in TREND_FIELDS},
                     "manual": self.manual.copy(), "sls_faults": self.sls_faults[:], "alarms": (sls_alarms(row) + self.app_alerts if self.mode == "demo"
                                else sls_alarms(self.manual) + (self.app_alerts if self.monitor_stop is not None else []))}
 
@@ -721,15 +816,33 @@ class Dashboard:
 
     def trip_history(self):
         with self.lock:
-            return self.trips.trips()
+            correction = self.fuel_correction()
+            return [scaled(trip, correction, "liters", "l100") for trip in self.trips.trips()]
 
     def trip_points(self, trip_id):
         with self.lock:
-            return self.trips.points(trip_id)
+            correction = self.fuel_correction()
+            return [scaled(point, correction, "fuel_lph") for point in self.trips.points(trip_id)]
 
     def export_trips(self):
         with self.lock:
-            return self.trips.export()
+            return self.trips.export(self.fuel_correction())
+
+    def export_fillups(self):
+        with self.lock:
+            return self.logbook.export_fillups()
+
+    def export_slabs(self):
+        with self.lock:
+            return json.dumps(self.logbook.slabs_readings(), ensure_ascii=False, indent=2).encode()
+
+
+def scaled(row, correction, *fields):
+    """Return the row with the correction applied to its fuel fields."""
+    if not correction:
+        return row
+    return {**row, **{field: round(row[field] * correction["factor"], 4)
+                      for field in fields if row.get(field) is not None}}
 
 
 def validated_preferences(values):
@@ -818,6 +931,10 @@ def handler_for(dashboard):
                 self.json_response(200, dashboard.ecu_configuration())
             elif self.path == "/api/log.csv":
                 self.send_data(200, "text/csv", dashboard.export(), attachment="td5-registos.csv")
+            elif match := LIVE_REQUEST.fullmatch(self.path):
+                self.json_response(200, dashboard.live_series(match[1], int(match[2] or 0)))
+            elif self.path in ("/api/logbook", "/api/fillups.csv", "/api/slabs.json"):
+                self.send_logbook()
             elif self.path == "/api/trips" or self.path == "/api/trips.csv" or TRIP_POINTS.fullmatch(self.path):
                 self.send_trips()
             elif self.path in ASSETS:
@@ -835,6 +952,18 @@ def handler_for(dashboard):
                 else:
                     trip_id = int(TRIP_POINTS.fullmatch(self.path)[1])
                     self.json_response(200, {"points": dashboard.trip_points(trip_id)})
+            except OSError as error:
+                self.json_response(500, {"error": str(error)})
+
+        def send_logbook(self):
+            try:
+                if self.path == "/api/logbook":
+                    self.json_response(200, dashboard.logbook_lists())
+                elif self.path == "/api/fillups.csv":
+                    self.send_data(200, "text/csv", dashboard.export_fillups(), attachment="td5-abastecimentos.csv")
+                else:
+                    self.send_data(200, "application/json", dashboard.export_slabs(),
+                                   attachment="td5-slabs-historico.json")
             except OSError as error:
                 self.json_response(500, {"error": str(error)})
 
