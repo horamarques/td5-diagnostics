@@ -20,6 +20,10 @@
   <button id="record" class="secondary" aria-pressed="false">Gravar demonstração</button>
   <a href="/api/log.csv">Descarregar CSV ↓</a>
 </div>
+<div id="alert-banner" hidden>
+  <p id="alert-text" role="alert"></p>
+  <button id="alert-mute" class="secondary">Silenciar</button>
+</div>
 <p id="error" role="alert" hidden></p>
 <nav class="tabs" aria-label="Áreas do painel" role="tablist">
   <button id="tab-overview" role="tab" aria-selected="true" aria-controls="overview">Painel</button>
@@ -83,7 +87,7 @@
   <p id="injector-status" role="status"></p>
 </figure></section>
 <section class="diagnostic-group"><h3>Pedal e atuadores</h3><dl><div><dt>Pista 1 (V)</dt><dd><output id="pedal_1">—</output></dd></div><div><dt>Pista 2 (V)</dt><dd><output id="pedal_2">—</output></dd></div><div><dt>Pista 3 (V), se equipada</dt><dd><output id="pedal_3">—</output></dd></div><div><dt>Alimentação do pedal (V)</dt><dd><output id="pedal_supply">—</output></dd></div><div><dt>Comando da EGR (%)</dt><dd><output data-engine-field="egr_command">—</output></dd></div><div><dt>Comando da borboleta da EGR (%), se equipada</dt><dd><output data-engine-field="egr_inlet">—</output></dd></div><div><dt>Comando da wastegate (%)</dt><dd><output data-engine-field="wastegate_command">—</output></dd></div></dl></section>
-<section class="diagnostic-group"><h3>Interruptores e pedidos</h3><dl><div><dt>Travão 1</dt><dd><output data-engine-field="brake_primary">—</output></dd></div><div><dt>Travão 2, se equipado</dt><dd><output data-engine-field="brake_secondary">—</output></dd></div><div><dt>Embraiagem</dt><dd><output data-engine-field="clutch">—</output></dd></div><div><dt>Gama alta/baixa</dt><dd><output data-engine-field="transfer_low">—</output></dd></div><div><dt>Posição P/N ou condução, caixa automática</dt><dd>—</dd></div><div><dt>Interruptor principal do cruise control</dt><dd><output data-engine-field="cruise_main">—</output></dd></div><div><dt>Retomar/desligar cruise control</dt><dd><output data-engine-field="cruise_resume">—</output></dd></div><div><dt>Definir/acelerar cruise control</dt><dd><output data-engine-field="cruise_set">—</output></dd></div><div><dt>Pedido da embraiagem do A/C</dt><dd><output data-engine-field="ac_clutch_request">—</output></dd></div><div><dt>Comando da embraiagem do A/C</dt><dd><output data-engine-field="ac_clutch_drive">—</output></dd></div><div><dt>Pedido da ventoinha do condensador</dt><dd><output data-engine-field="ac_fan_request">—</output></dd></div><div><dt>Comando da ventoinha do condensador</dt><dd><output data-engine-field="ac_fan_drive">—</output></dd></div></dl></section>
+<section class="diagnostic-group"><h3>Interruptores e pedidos</h3><dl><div><dt>Travão 1</dt><dd><output data-engine-field="brake_primary">—</output></dd></div><div><dt>Travão 2, se equipado</dt><dd><output data-engine-field="brake_secondary">—</output></dd></div><div><dt>Embraiagem</dt><dd><output data-engine-field="clutch">—</output></dd></div><div><dt>Gama alta/baixa · por confirmar</dt><dd><output data-engine-field="transfer_low">—</output></dd></div><div><dt>Posição P/N ou condução, caixa automática</dt><dd>—</dd></div><div><dt>Interruptor principal do cruise control</dt><dd><output data-engine-field="cruise_main">—</output></dd></div><div><dt>Retomar/desligar cruise control</dt><dd><output data-engine-field="cruise_resume">—</output></dd></div><div><dt>Definir/acelerar cruise control</dt><dd><output data-engine-field="cruise_set">—</output></dd></div><div><dt>Pedido da embraiagem do A/C · por confirmar</dt><dd><output data-engine-field="ac_clutch_request">—</output></dd></div><div><dt>Comando da embraiagem do A/C</dt><dd><output data-engine-field="ac_clutch_drive">—</output></dd></div><div><dt>Pedido da ventoinha do condensador · por confirmar</dt><dd><output data-engine-field="ac_fan_request">—</output></dd></div><div><dt>Comando da ventoinha do condensador</dt><dd><output data-engine-field="ac_fan_drive">—</output></dd></div></dl></section>
 <section class="diagnostic-group"><h3>Saídas e sensores</h3><dl><div><dt>Relé principal</dt><dd><output data-engine-field="main_relay">—</output></dd></div><div><dt>Relé da bomba de gasóleo</dt><dd><output data-engine-field="fuel_pump_relay">—</output></dd></div><div><dt>Relé das velas de incandescência</dt><dd><output data-engine-field="glow_relay">—</output></dd></div><div><dt>Luz das velas</dt><dd><output data-engine-field="glow_lamp">—</output></dd></div><div><dt>Luz de avaria do motor (MIL)</dt><dd><output data-engine-field="mil_on">—</output></dd></div><div><dt>Tensão direta da bateria (V)</dt><dd><output data-engine-field="battery_direct">—</output></dd></div><div><dt>Tensão do sensor MAF (V)</dt><dd><output data-engine-field="maf_sensor_v">—</output></dd></div><div><dt>MAP direto (bar)</dt><dd><output data-engine-field="map_direct">—</output></dd></div><div><dt>Pressão atmosférica direta (bar)</dt><dd><output data-engine-field="ambient_direct">—</output></dd></div></dl></section>
 </div>
 <div id="air" role="tabpanel" aria-labelledby="tab-air" tabindex="0" hidden>
@@ -299,8 +303,12 @@
       <fieldset><legend>Alertas da app</legend>
         <label>Temperatura máxima (°C) <input type="number" step="any" name="coolant_max" placeholder="Desativado"></label>
         <label>Tensão mínima (V) <input type="number" step="any" name="battery_min" placeholder="Desativado"></label>
+        <label>Tensão mínima com o motor a trabalhar (V) <input type="number" step="any" name="charging_min" placeholder="Desativado"></label>
         <label>Turbo máximo (bar) <input type="number" step="any" name="boost_max" placeholder="Desativado"></label>
         <label>Duração mínima (s) <input type="number" min="0" max="300" step="1" name="alert_seconds" required value="3"></label>
+        <label>Som dos alertas <select name="alert_sound"><option value="yes">Ligado</option><option value="no">Desligado</option></select></label>
+        <button type="button" id="alert-test" class="secondary">Testar som</button>
+        <p class="fault-status">Um campo vazio desativa esse alerta. O som só toca com esta página aberta.</p>
       </fieldset>
       <fieldset><legend>Parâmetros a gravar no CSV</legend>
         <label>Gravar ao iniciar a monitorização <select name="auto_record"><option value="yes">Sim</option><option value="no">Não</option></select></label>

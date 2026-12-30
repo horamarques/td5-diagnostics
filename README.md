@@ -151,8 +151,20 @@ da luz. O CSV inclui origem, data/hora UTC e alarmes. «Descarregar CSV» export
 todos os registos. Para guardar noutro ficheiro, usar `--log caminho.csv`.
 
 A app mostra apenas alarmes derivados dos dados disponíveis. As leituras do
-motor apresentadas na demonstração são simuladas. A leitura direta e contínua
-do motor está pendente de validação no carro.
+motor apresentadas na demonstração são simuladas.
+
+Durante a monitorização por USB, um alerta ativo aparece numa faixa vermelha no
+topo da página e toca um som, enquanto a página estiver aberta. Os limites por
+omissão são 105 °C, 12,0 V, 13,0 V com o motor a trabalhar e 1,3 bar de turbo.
+São valores de partida, editáveis em «Configuração». Um campo vazio desativa o
+alerta. Limites vazios guardados numa versão anterior recebem estes valores.
+
+Se uma resposta do motor se perder, o pedido é repetido. Se a ligação cair, a
+app volta a ligar ao fim de 2, 5, 10 e depois 15 segundos, até carregares em
+«Terminar monitorização». A gravação continua no mesmo CSV, com uma falha nas
+horas em que não houve leituras. O comportamento foi testado com respostas
+simuladas e falta confirmá-lo no carro. A última resposta em falta ou não
+reconhecida de cada bloco fica no relatório de «Diagnóstico», em `pid_problems`.
 
 No separador «Alarmes», cada falha do motor aparece com o nome em português e o
 estado, por exemplo «04-1 · Circuito do sensor de temperatura do ar de admissão ·

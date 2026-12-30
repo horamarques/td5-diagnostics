@@ -55,7 +55,10 @@ DEFAULT_PREFS = {
     "theme": "night", "temperature": "C", "pressure": "bar", "chart": "coolant",
     "cards": list(PANEL_FIELDS), "log_fields": list(LOG_FIELDS),
     "year": "", "gearbox": "unknown", "sls": "unknown", "ace": "unknown",
-    "coolant_max": None, "battery_min": None, "boost_max": None, "alert_seconds": 3,
+    # Alert limits. Normal coolant is about 86 to 97 °C. Boost is relative to the atmosphere:
+    # full load gives about 1.0 to 1.2 bar and the ECU cuts fuel at about 1.42 bar.
+    "coolant_max": 105, "battery_min": 12.0, "charging_min": 13.0, "boost_max": 1.3,
+    "alert_seconds": 3, "alert_sound": "yes",
     # Engine fault codes known to be present on this car, such as 01-7 and 05-7 with the MAF
     # unplugged, so that a new fault stands out in the list.
     "expected_faults": "", "auto_record": "yes",
@@ -64,8 +67,16 @@ FAULT_CODE = re.compile(r"\d{2}-[1-8]")
 ALERT_RULES = (
     ("coolant_max", "coolant", "Temperatura do líquido acima do limite", 1),
     ("battery_min", "battery", "Tensão da bateria abaixo do limite", -1),
+    ("charging_min", "battery", "Alternador sem carregar", -1),
     ("boost_max", "boost", "Pressão do turbo acima do limite", 1),
 )
+ALERT_LIMITS = tuple(rule[0] for rule in ALERT_RULES)
+RUNNING_RPM = 600  # Above cranking speed, so the alternator should be charging.
+# A lost reply can delay a sample by several seconds. A longer gap restarts the alert timers.
+MAX_SAMPLE_GAP = 10
+# Seconds to wait before each attempt to reopen a lost engine session. The last one repeats.
+RECONNECT_DELAYS = (2, 5, 10, 15)
+PID_PROBLEM = re.compile(r"PID ([0-9A-F]{2}): (.*)")
 ASSETS = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
           "/app.js": ("app.js", "text/javascript"),
           "/maps.mjs": ("maps.mjs", "text/javascript")}
@@ -84,7 +95,13 @@ class Dashboard:
         if self.config.is_file():
             data = json.loads(self.config.read_text(encoding="utf-8"))
             self.usb_url = validated_usb_url(data["usb_url"])
-            self.preferences = validated_preferences(data.get("preferences", {}))
+            preferences = dict(data.get("preferences", {}))
+            if not data.get("alert_defaults_applied"):
+                # Before the defaults existed, an empty limit meant that none had been chosen.
+                for key in ALERT_LIMITS:
+                    if preferences.get(key) is None:
+                        preferences.pop(key, None)
+            self.preferences = validated_preferences(preferences)
             self.ecu_drafts = {
                 key: validate_draft(key, value) for key, value in data.get("ecu_drafts", {}).items()
             }
@@ -95,6 +112,7 @@ class Dashboard:
         self.live_sample = {}
         self.live_history = []
         self.monitor_stop = None
+        self.reconnecting = False
         self.lock = Lock()
         self.mode = "offline"
         self.connection = "Por ligar"
@@ -214,9 +232,11 @@ class Dashboard:
         trip_fuel = 0.0
         window = deque()
         window_distance = window_fuel = 0.0
+        failures = 0
 
         def publish(values):
-            nonlocal last_sample_tick, last_sample_time, trip_fuel, window_distance, window_fuel
+            nonlocal last_sample_tick, last_sample_time, trip_fuel, window_distance, window_fuel, failures
+            failures = 0
             if "injection" in values and "rpm" in values:
                 fuel_lph = values["injection"] * values["rpm"] * 5 * 60 / (2 * 1e6 * DIESEL_KG_PER_L)
                 values["fuel_lph"] = round(fuel_lph, 2)
@@ -252,6 +272,7 @@ class Dashboard:
                                     "time": datetime.now(timezone.utc).isoformat(timespec="seconds")}
                 self.live_history.append(values)
                 del self.live_history[:-60]
+                self.reconnecting = False
                 self.connection = "Motor USB · monitorização ativa"
                 tick = int(time.monotonic())
                 self.update_alerts(values, tick, last_sample_tick)
@@ -265,19 +286,44 @@ class Dashboard:
                         self.recording = False
                         self.detail.append(f"Falha ao gravar CSV · {error}")
 
-        try:
-            run_usb_operation(url, partial(engine_readings, stop=stop, publish=publish), report=self.trace)
-        except ImportError:
-            self.finish_probe("Instala requirements-usb.txt e libusb")
-        except (OSError, RuntimeError, ValueError) as error:
-            self.finish_probe(f"Monitorização interrompida · {error}")
-        else:
-            self.finish_probe("Monitorização USB terminada")
+        while not stop.is_set():
+            try:
+                run_usb_operation(url, partial(engine_readings, stop=stop, publish=publish), report=self.trace)
+                break
+            except ImportError:
+                self.finish_probe("Instala requirements-usb.txt e libusb")
+                return
+            except (OSError, RuntimeError, ValueError) as error:
+                if last_sample_time is None:
+                    # Nothing was ever read, so the cable or the ignition needs attention.
+                    self.finish_probe(f"Monitorização interrompida · {error}")
+                    return
+                delay = RECONNECT_DELAYS[min(failures, len(RECONNECT_DELAYS) - 1)]
+                failures += 1
+                self.connection_lost(error, failures, stop)
+                stop.wait(delay)
+        self.finish_probe("Monitorização USB terminada")
+
+    def connection_lost(self, error, attempt, stop):
+        """Keep monitoring and recording switched on while the engine session is reopened."""
+        with self.lock:
+            if stop.is_set():
+                return
+            self.reconnecting = True
+            self.connection = f"Ligação perdida · A religar (tentativa {attempt}) · {error}"
+            self.detail.append(self.connection)
+            del self.detail[:-120]
+            # Limits cannot be checked without readings. Alerts that were active stay visible.
+            lost = "Alerta da app · Ligação ao motor perdida · sem leituras novas"
+            self.app_alerts = [lost, *(alert for alert in self.app_alerts if alert != lost)]
 
     def trace(self, line):
         with self.lock:
             self.detail.append(line)
             del self.detail[:-120]
+            # The trace keeps only a few seconds of monitoring. The last problem of each block stays in the report.
+            if match := PID_PROBLEM.fullmatch(line):
+                self.diagnostic["pid_problems"] = {**self.diagnostic.get("pid_problems", {}), match[1]: match[2]}
 
     def finish_probe(self, message, *, keywords=None, coolant=None):
         with self.lock:
@@ -289,6 +335,7 @@ class Dashboard:
             if coolant is not None:
                 self.live_sample = {"source": "usb", "coolant": coolant, "time": self.diagnostic["completed_at"]}
             self.busy = False
+            self.reconnecting = False
             if self.monitor_stop is not None:
                 self.recording = False
             self.monitor_stop = None
@@ -303,7 +350,8 @@ class Dashboard:
         self.app_alerts.clear()
 
     def write_config(self, url, preferences, drafts):
-        payload = {"usb_url": url, "preferences": preferences, "ecu_drafts": drafts}
+        payload = {"usb_url": url, "preferences": preferences, "ecu_drafts": drafts,
+                   "alert_defaults_applied": True}
         with NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.config.parent,
                                 delete=False) as handle:
             temporary = Path(handle.name)
@@ -519,12 +567,13 @@ class Dashboard:
             trip_speed=round(3600 * self.trip_distance / self.trip_seconds, 1) if self.trip_seconds else None,
         )
     def update_alerts(self, row, tick, previous_tick):
-        if tick - previous_tick > 3:
+        if tick - previous_tick > MAX_SAMPLE_GAP:
             self.alert_since.clear()
         self.app_alerts = []
         for setting, field, label, direction in ALERT_RULES:
             limit = self.preferences[setting]
-            if limit is None or field not in row or (row[field] - limit) * direction <= 0:
+            idle = setting == "charging_min" and row.get("rpm", 0) < RUNNING_RPM
+            if limit is None or idle or field not in row or (row[field] - limit) * direction <= 0:
                 self.alert_since.pop(setting, None)
                 continue
             since = self.alert_since.setdefault(setting, tick)
@@ -587,6 +636,8 @@ class Dashboard:
                     "live_trends": {field: [sample[field] for sample in self.live_history if field in sample]
                                     for field in TREND_FIELDS},
                     "monitoring": self.monitor_stop is not None,
+                    "reconnecting": self.reconnecting,
+                    "app_alerts": self.app_alerts[:] if self.mode == "demo" or self.monitor_stop is not None else [],
                     "monitor_stopping": bool(self.monitor_stop and self.monitor_stop.is_set()),
                     "history": [sample["coolant"] for sample in self.history],
                     "trends": {field: [sample[field] for sample in self.history]
@@ -615,7 +666,7 @@ def validated_preferences(values):
         "theme": ("night", "day"), "temperature": ("C", "F"), "pressure": ("bar", "kPa"),
         "chart": PANEL_FIELDS, "gearbox": ("unknown", "manual", "automatic"),
         "sls": ("unknown", "yes", "no"), "ace": ("unknown", "yes", "no"),
-        "auto_record": ("yes", "no"),
+        "auto_record": ("yes", "no"), "alert_sound": ("yes", "no"),
     }
     for key, allowed in choices.items():
         if prefs[key] not in allowed:
@@ -628,7 +679,7 @@ def validated_preferences(values):
     year = prefs["year"]
     if not isinstance(year, str) or (year and not re.fullmatch(r"\d{4}", year)):
         raise ValueError("Introduz o ano com quatro algarismos.")
-    for key in ("coolant_max", "battery_min", "boost_max"):
+    for key in ALERT_LIMITS:
         value = prefs[key]
         if value is not None and (type(value) not in (int, float) or not isfinite(value)):
             raise ValueError("Limite de aviso inválido.")
